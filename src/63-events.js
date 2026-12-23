@@ -71,9 +71,10 @@ const EV = {
         byOwner.get(o).push(t);
       }
       const erng = makeRng((seed || 7) * 313 + (level + 1) * 97);
+      const frac = Math.min(0.45, 0.30 * (getDiff().crisisPower || 1));
       for (const [, list] of byOwner) {
         if (!list.length) continue;
-        const nOff = Math.max(1, Math.round(list.length * 0.30));
+        const nOff = Math.max(1, Math.round(list.length * frac));
         const copy = list.slice();
         for (let i = 0; i < nOff && copy.length; i++) {
           const pickI = Math.floor(erng() * copy.length);

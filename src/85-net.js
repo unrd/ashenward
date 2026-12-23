@@ -126,7 +126,7 @@ const NET = (() => {
     const active = room.slots.filter(s => s.type !== 'closed').length;
     const summary = {
       code: room.code, name: room.name, hostName: room.slots[0].name, hostAvatar: room.slots[0].avatar,
-      biome: room.biome, isPrivate: !!room.isPrivate, hasPass: !!room.password,
+      biome: room.biome, diff: room.diff || 'normal', isPrivate: !!room.isPrivate, hasPass: !!room.password,
       humans, active, max: 4, started: !!room.started, ts: Date.now(),
     };
     lobbies.set(room.code, summary);
@@ -139,7 +139,7 @@ const NET = (() => {
   function sanitizeRoom(r) {
     return {
       code: r.code, hostId: r.hostId, isPrivate: r.isPrivate, hasPass: !!r.password,
-      name: r.name, biome: r.biome, started: r.started, seed: r.seed,
+      name: r.name, biome: r.biome, diff: r.diff || 'normal', started: r.started, seed: r.seed,
       slots: r.slots.map(s => Object.assign({}, s)),
     };
   }
@@ -182,7 +182,7 @@ const NET = (() => {
     } else if (msg.t === 'state' && !room.isHost) {
       const r = msg.room;
       if (r && r.code === room.code) {
-        room.hostId = r.hostId; room.name = r.name; room.biome = r.biome; room.isPrivate = r.isPrivate;
+        room.hostId = r.hostId; room.name = r.name; room.biome = r.biome; room.diff = r.diff || 'normal'; room.isPrivate = r.isPrivate;
         room.slots = r.slots; room.started = r.started; room.seed = r.seed;
         emit('room', room);
       }
@@ -190,7 +190,7 @@ const NET = (() => {
       leaveRoom();
       emit('room', { error: msg.reason });
     } else if (msg.t === 'start') {
-      room.started = true; room.seed = msg.seed; room.biome = msg.biome; room.slots = msg.slots;
+      room.started = true; room.seed = msg.seed; room.biome = msg.biome; room.diff = msg.diff || room.diff || 'normal'; room.slots = msg.slots;
       emit('start', room);
     } else if (msg.t === 'act') {
       emit('action', msg.data);
@@ -262,6 +262,7 @@ const NET = (() => {
     room = {
       code, hostId: myId, isHost: true, isPrivate: !!opts.isPrivate, password: opts.password || '',
       name: opts.roomName || ('Осада ' + me.name), biome: opts.biome === undefined ? 0 : opts.biome,
+      diff: opts.diff || 'normal',
       slots, started: false, seed: 100 + Math.floor(Math.random() * 8900),
     };
     if (connected) sendRaw(pktSubscribe(PREFIX + '/room/' + code));
@@ -275,7 +276,7 @@ const NET = (() => {
     if (!code) return null;
     room = {
       code, hostId: '', isHost: false, isPrivate: false, password: opts.password || '',
-      name: 'Комната ' + code, biome: 0, started: false, seed: 1,
+      name: 'Комната ' + code, biome: 0, diff: 'normal', started: false, seed: 1,
       slots: [0, 1, 2, 3].map(i => ({ slot: i, type: 'closed', id: '', name: 'Ожидание...', avatar: 'avatar_' + (i + 1), faction: FACTION_LIST[i % 3], ready: false })),
     };
     if (connected) sendRaw(pktSubscribe(PREFIX + '/room/' + code));
@@ -339,7 +340,7 @@ const NET = (() => {
     room.started = true;
     room.seed = 100 + Math.floor(Math.random() * 8900);
     publish(PREFIX + '/lobbies/' + room.code, { code: room.code, removed: true }, true);
-    publish(PREFIX + '/room/' + room.code, { t: 'start', from: myId, seed: room.seed, biome: room.biome, slots: room.slots }, false);
+    publish(PREFIX + '/room/' + room.code, { t: 'start', from: myId, seed: room.seed, biome: room.biome, diff: room.diff || 'normal', slots: room.slots }, false);
     emit('start', room);
   }
 

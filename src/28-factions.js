@@ -15,6 +15,39 @@ const SLOT_COLORS = [
   { name: 'Лазурь', hex: '#6da8f2', rgb: [0.43, 0.66, 0.95], three: 0x6da8f2 },
 ];
 
+const DIFFICULTIES = {
+  easy: {
+    key: 'easy', name: 'Странник', short: 'Лёгкий', color: '#9fd08a',
+    lives: 25, startGold: 360, hpMul: 0.78, bossHpMul: 0.80, speedMul: 0.92,
+    budgetMul: 0.85, bountyMul: 1.15, dmgMul: 0.85, armorCut: 0, eliteShift: 0,
+    crisisEvery: 5, crisisPower: 0.7, eliteRegen: 0,
+    desc: '25 ХП · +15% золота · враги слабее (-22% ХП)',
+  },
+  normal: {
+    key: 'normal', name: 'Дозорный', short: 'Обычный', color: '#e8b04a',
+    lives: 20, startGold: 300, hpMul: 1.0, bossHpMul: 1.0, speedMul: 1.0,
+    budgetMul: 1.0, bountyMul: 1.0, dmgMul: 1.0, armorCut: 0, eliteShift: 0,
+    crisisEvery: 5, crisisPower: 1.0, eliteRegen: 0,
+    desc: '20 ХП · сбалансированная осада · бедствия каждые 5 волн',
+  },
+  hard: {
+    key: 'hard', name: 'Ветеран', short: 'Сложный', color: '#ff8a3c',
+    lives: 15, startGold: 260, hpMul: 1.32, bossHpMul: 1.28, speedMul: 1.08,
+    budgetMul: 1.18, bountyMul: 0.92, dmgMul: 1.18, armorCut: 0.12, eliteShift: 1,
+    crisisEvery: 5, crisisPower: 1.15, eliteRegen: 0,
+    desc: '15 ХП · +32% ХП врагов · усилена броня · ранние элиты',
+  },
+  extreme: {
+    key: 'extreme', name: 'Проклятие', short: 'Экстрим', color: '#e5553c',
+    lives: 10, startGold: 230, hpMul: 1.72, bossHpMul: 1.65, speedMul: 1.16,
+    budgetMul: 1.34, bountyMul: 0.85, dmgMul: 1.35, armorCut: 0.22, eliteShift: 2,
+    crisisEvery: 4, crisisPower: 1.35, eliteRegen: 0.016,
+    desc: '10 ХП · +72% ХП и +16% скорость · реген элит · бедствия чаще',
+  },
+};
+const DIFF_LIST = ['easy', 'normal', 'hard', 'extreme'];
+function getDiff(key) { return DIFFICULTIES[key || (typeof G !== 'undefined' && G.diff) || 'normal'] || DIFFICULTIES.normal; }
+
 const FACTIONS = {
   ash: {
     key: 'ash',

@@ -34,9 +34,10 @@ function spawnMonster(type, o = {}) {
   const laneIdx = o.laneIdx !== undefined ? o.laneIdx : 0;
   const lane = (B.lanes && B.lanes[laneIdx]) || B;
   const cave = lane.cave || B.cave;
+  const diff = getDiff();
   const m = {
     type, def, laneIdx, hp: def.hp * hpMul, maxHp: def.hp * hpMul, s: o.s === undefined ? Math.max(.7, (cave ? cave.s : .7)) + rnd() * .5 : o.s, lat: o.lat === undefined ? rr(-.85, .85) : o.lat,
-    x: 0, y: 0, z: 0, yaw: 0, ph: rnd() * 6, mv: 1, vf: def.spd, spdNow: def.spd, spdMul: rr(.93, 1.07) * (o.spdMul || 1), slowT: 0, slowF: 0,
+    x: 0, y: 0, z: 0, yaw: 0, ph: rnd() * 6, mv: 1, vf: def.spd * diff.speedMul, spdNow: def.spd * diff.speedMul, spdMul: rr(.93, 1.07) * diff.speedMul * (o.spdMul || 1), slowT: 0, slowF: 0,
     bleedT: 0, bleedDps: 0, bleedTower: null, goldMark: 0, sunder: 0, cursed: 0,
     flash: 0, flinch: 0, atk: -1, cd: rr(.1, .5), foe: null, prog: 0, vis: false, dead: false, dying: 0, ks: 0, kl: 0, hop: rnd(), rad: def.rad * (o.radMul || 1), mass: def.mass,
     hitH: def.hitH, scale: def.scale * rr(.95, 1.05), fly: !!def.fly, torch: false, flame: null, tint: (bt && bt[type]) || def.tint || null, men: 0, struck: false, step: 0, alive: true, lI: 0, lx: 0, ly: 0, lz: 0, lseed: rnd() * 9, vx: 0, vz: 0, pop: o.pop || 0,
@@ -61,9 +62,12 @@ function hitMonster(m, dmg, kind, dx, dz, tower) {
   if (m.dead || m.hp <= 0) return false;
   const sp = tower && tower.def && tower.def.special;
   if (m.eth && sp !== 'trueSight') { if (kind === 'arrow' || kind === 'sword') { if (rnd() < .5) fxTimed(0, m.x + rr(-.2, .2), m.y + m.hitH + rr(-.2, .3), m.z + rr(-.2, .2), .5, .5, .5, .9, 1.8, .7, .18); return false; } dmg *= .5; }
+  const diff = getDiff();
   if (kind === 'arrow' && m.def.armor) {
     const ar = m.sunder > 0 ? Math.min(1, m.def.armor + .45) : (sp === 'pierce' ? lerp(m.def.armor, 1, .65) : m.def.armor);
     dmg *= ar; if (ar < .7 && rnd() < .6) { fxSparks(m.x, m.y + m.hitH, m.z, 3, 3, 2.4, 2.2, 1.6, { size: .05 }); }
+  } else if (kind === 'arrow' && diff.armorCut > 0 && m.sunder <= 0 && sp !== 'pierce') {
+    dmg *= (1 - diff.armorCut);
   }
   if (m.cursed > 0) dmg *= 1.30;
   if (m.sunder > 0) dmg *= 1.22;
@@ -309,6 +313,7 @@ function updateUnits(dt) {
     if (m.foe && (m.foe.dead || m.foe.gone)) m.foe = null;
     if (def.explode && m.foe) { m.hp = 0; killMonster(m, 'blast', 0, 0, null); continue; }
     if (def.regen && m.hp < m.maxHp && G.t - m.hitAt > 2.2) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * def.regen * dt);
+    else { const er = getDiff().eliteRegen; if (er > 0 && (def.mass >= 2 || def.boss) && m.hp < m.maxHp && G.t - m.hitAt > 1.8) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * er * dt); }
     if (def.ghost) { m.gT = (m.gT + dt) % (def.ghost[0] + def.ghost[1]); m.eth = m.gT < def.ghost[0]; }
     if (def.aura) { const b0 = m.beat; m.beat += dt * 7.5; if (m.vis && Math.floor(m.beat / TAU) !== Math.floor(b0 / TAU)) fxTimed(4, m.x, m.y + .08, m.z, def.aura[0] * 1.5, def.aura[0] * 1.5, 1.4, .5, .2, .22, .5, { ground: true }); }
     if (m.cast > 0) m.cast = Math.max(0, m.cast - dt * 1.1);

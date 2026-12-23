@@ -197,6 +197,7 @@ function startGameMode(cfg) {
     for (let i = 0; i < LT.emitters.length; i++) LT.emitters[i] = null;
   }
   G.mode = cfg.mode || 'solo';
+  G.diff = cfg.diff || (cfg.room && cfg.room.diff) || 'normal';
   G.level = 0; G.totalWaves = 0; G.slain = 0; G.run = 1; G.boardIndex = 0; G.paused = false; G.speed = 1;
   if (G.mode === 'coop' && cfg.room) {
     G.matchSeed = cfg.room.seed || (100 + Math.floor(Math.random() * 8900));

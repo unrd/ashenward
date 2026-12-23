@@ -1,11 +1,12 @@
 
 const LOBBY = (() => {
-  let root = null, open = true, view = 'main', errMsg = '', hasStarted = false, pausedByMenu = false;
+  let root = null, open = true, view = 'home', errMsg = '', hasStarted = false, pausedByMenu = false;
   const profile = {
     name: 'Дозорный',
     avatar: 'avatar_1',
     faction: 'ash',
     biome: 0,
+    diff: 'normal',
     roomName: '',
     isPrivate: false,
     password: '',
@@ -15,9 +16,10 @@ const LOBBY = (() => {
     if (saved.name) profile.name = saved.name;
     if (saved.avatar) profile.avatar = saved.avatar;
     if (saved.faction) profile.faction = saved.faction;
+    if (saved.diff && DIFFICULTIES[saved.diff]) profile.diff = saved.diff;
   } catch (e) {}
   function saveProfile() {
-    try { localStorage.setItem('cinderwatch.profile', JSON.stringify({ name: profile.name, avatar: profile.avatar, faction: profile.faction })); } catch (e) {}
+    try { localStorage.setItem('cinderwatch.profile', JSON.stringify({ name: profile.name, avatar: profile.avatar, faction: profile.faction, diff: profile.diff })); } catch (e) {}
   }
 
   function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -108,9 +110,10 @@ const LOBBY = (() => {
       .cw-sp-crest{opacity:0;transform:translateY(8px);animation:cwSpFadeUp 1.0s cubic-bezier(0.22,1,0.36,1) 0.15s forwards;filter:drop-shadow(0 0 18px rgba(255,138,60,0.48))}
       .cw-sp-title{margin-top:16px;opacity:0;transform:translateY(10px);animation:cwSpFadeUp 1.15s cubic-bezier(0.22,1,0.36,1) 0.38s forwards;filter:drop-shadow(0 0 22px rgba(232,176,74,0.28))}
       .cw-sp-rule{width:260px;height:2px;margin:16px 0 14px 0;background:linear-gradient(90deg,transparent 0%,#5d4c35 18%,#e8b04a 50%,#5d4c35 82%,transparent 100%);opacity:0;transform:scaleX(0.35);animation:cwSpRule 0.95s cubic-bezier(0.22,1,0.36,1) 0.72s forwards}
-      .cw-sp-by{opacity:0;transform:translateY(6px);animation:cwSpFadeUp 1.0s cubic-bezier(0.22,1,0.36,1) 1.05s forwards;letter-spacing:2px}
+      .cw-sp-by{opacity:0;transform:translateY(6px);animation:cwSpFadeUp 1.0s cubic-bezier(0.22,1,0.36,1) 1.05s forwards}
       @keyframes cwSpFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
       @keyframes cwSpRule{from{opacity:0;transform:scaleX(0.3)}to{opacity:0.9;transform:scaleX(1)}}
+
       .cw-ov *{box-sizing:border-box}
       .cw-pxt,.cw-pxi{display:inline-block;vertical-align:middle;image-rendering:pixelated;flex-shrink:0;pointer-events:none}
       .cw-pxl{line-height:0;margin-top:3px}
@@ -122,34 +125,34 @@ const LOBBY = (() => {
         background:transparent;
       }
       .cw-panel{
-        width:min(912px,100%);max-height:94vh;display:flex;flex-direction:column;
-        border-image-source:url(${plPanel});padding:10px 14px;
+        width:min(780px,100%);max-height:94vh;display:flex;flex-direction:column;
+        border-image-source:url(${plPanel});padding:12px 16px;
       }
+      .cw-panel.home{width:min(490px,100%);padding:16px 20px}
+      .cw-panel.med{width:min(580px,100%)}
+      .cw-panel.wide{width:min(860px,100%)}
       .cw-panel-in{overflow-y:auto;overflow-x:hidden;padding-right:2px}
       .cw-panel-in::-webkit-scrollbar,.cw-room-list::-webkit-scrollbar{width:6px}
       .cw-panel-in::-webkit-scrollbar-track,.cw-room-list::-webkit-scrollbar-track{background:#090b11}
       .cw-panel-in::-webkit-scrollbar-thumb,.cw-room-list::-webkit-scrollbar-thumb{background:#5d4c35}
 
       .cw-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid #3a3023;padding-bottom:10px;margin-bottom:12px;flex-wrap:wrap}
-      .cw-title-row{display:flex;align-items:center;gap:10px}
-      .cw-sub-row{margin-top:4px;line-height:0}
+      .cw-home-hero{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0 12px 0;border-bottom:2px solid #3a3023;margin-bottom:14px;position:relative}
+      .cw-home-close{position:absolute;right:0;top:0}
+      .cw-home-menu{display:flex;flex-direction:column;gap:8px}
+      .cw-home-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:2px solid #2e261d}
 
-      .cw-badge{
-        display:inline-flex;align-items:center;gap:8px;padding:4px 8px;
-        border-image-source:url(${plBadge});
-      }
+      .cw-badge{display:inline-flex;align-items:center;gap:8px;padding:4px 8px;border-image-source:url(${plBadge})}
       .cw-dot{width:6px;height:6px;background:#777;display:inline-block;flex-shrink:0}
       .cw-dot.on{background:#9fd08a}
       .cw-dot.loc{background:#e8b04a}
 
-      .cw-grid2{display:grid;grid-template-columns:346px 1fr;gap:12px;align-items:start}
-      @media(max-width:760px){.cw-grid2{grid-template-columns:1fr}}
-
       .cw-box{border-image-source:url(${plBox});padding:10px 12px}
-      .cw-box-h{display:flex;align-items:center;gap:8px;border-bottom:2px solid #2e261d;padding-bottom:6px;margin-bottom:10px}
+      .cw-sec{margin-bottom:10px}
+      .cw-sec-h{display:flex;align-items:center;gap:8px;margin-bottom:8px;line-height:0}
 
       .cw-btn{
-        cursor:pointer;padding:6px 12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+        cursor:pointer;padding:7px 12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
         border-image-source:url(${plBtn});user-select:none;outline:none;line-height:0;
       }
       .cw-btn:hover{border-image-source:url(${plBtnHi})}
@@ -159,7 +162,15 @@ const LOBBY = (() => {
       .cw-btn.red{border-image-source:url(${plRed})}
       .cw-btn.red:hover{border-image-source:url(${plRedHi})}
       .cw-btn.sm{padding:4px 8px}
-      .cw-btn.blk{width:100%;justify-content:flex-start}
+      .cw-btn.lg{padding:10px 14px;width:100%;justify-content:flex-start}
+      .cw-btn.blk{width:100%;justify-content:center}
+
+      .cw-prof-btn{
+        cursor:pointer;padding:8px 10px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+        border-image-source:url(${plCard});user-select:none;outline:none;
+      }
+      .cw-prof-btn:hover{border-image-source:url(${plBtnHi})}
+      .cw-prof-btn img.av{width:38px;height:38px;image-rendering:pixelated;outline:2px solid #0b0d14;flex-shrink:0}
 
       .cw-inp{
         width:100%;padding:5px 8px;outline:none;color:#efe4cd;
@@ -168,24 +179,34 @@ const LOBBY = (() => {
       }
       .cw-inp:focus{border-image-source:url(${plInpF})}
 
-      .cw-avatars{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px}
+      .cw-diffs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+      @media(max-width:620px){.cw-diffs{grid-template-columns:repeat(2,1fr)}}
+      .cw-diff{
+        cursor:pointer;padding:6px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;
+        border-image-source:url(${plCard});user-select:none;text-align:center;
+      }
+      .cw-diff:hover{border-image-source:url(${plCardH})}
+      .cw-diff.ro{cursor:default}
+
+      .cw-avatars{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}
       .cw-av{cursor:pointer;padding:0;border-image-source:url(${plAv});line-height:0}
       .cw-av:hover{border-image-source:url(${plCardH})}
       .cw-av.sel{border-image-source:url(${plAvHi})}
       .cw-av img{width:100%;aspect-ratio:1;display:block;image-rendering:pixelated;object-fit:cover}
 
-      .cw-factions{display:flex;flex-direction:column;gap:8px}
+      .cw-factions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+      @media(max-width:680px){.cw-factions{grid-template-columns:1fr}}
       .cw-fac{
-        cursor:pointer;padding:6px 8px;display:flex;align-items:center;gap:10px;
+        cursor:pointer;padding:6px 8px;display:flex;align-items:center;gap:8px;
         border-image-source:url(${plCard});
       }
       .cw-fac:hover{border-image-source:url(${plCardH})}
       .cw-fac.sel{border-image-source:url(${plCardS})}
-      .cw-fac img.fa{width:76px;height:76px;display:block;image-rendering:pixelated;object-fit:cover;flex-shrink:0;outline:2px solid #0b0d14}
+      .cw-fac img.fa{width:54px;height:54px;display:block;image-rendering:pixelated;object-fit:cover;flex-shrink:0;outline:2px solid #0b0d14}
       .cw-fac-info{display:flex;flex-direction:column;gap:4px;min-width:0}
 
       .cw-biomes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-      @media(max-width:680px){.cw-biomes{grid-template-columns:repeat(2,1fr)}}
+      @media(max-width:620px){.cw-biomes{grid-template-columns:repeat(2,1fr)}}
       .cw-bio{cursor:pointer;padding:3px;text-align:center;border-image-source:url(${plAv})}
       .cw-bio:hover{border-image-source:url(${plCardH})}
       .cw-bio.sel{border-image-source:url(${plCardS})}
@@ -193,20 +214,65 @@ const LOBBY = (() => {
       .cw-bio-lbl{margin-top:4px;line-height:0;overflow:hidden}
 
       .cw-slots{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-      @media(max-width:680px){.cw-slots{grid-template-columns:1fr}}
+      @media(max-width:640px){.cw-slots{grid-template-columns:1fr}}
       .cw-slot{padding:6px 8px;display:flex;gap:10px;align-items:center}
       .cw-slot.closed{opacity:.64}
-      .cw-slot img.av{width:52px;height:52px;image-rendering:pixelated;outline:2px solid #0b0d14;flex-shrink:0;object-fit:cover}
+      .cw-slot img.av{width:50px;height:50px;image-rendering:pixelated;outline:2px solid #0b0d14;flex-shrink:0;object-fit:cover}
 
-      .cw-room-list{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;padding-right:2px}
+      .cw-coop-top{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+      @media(max-width:580px){.cw-coop-top{grid-template-columns:1fr}}
+
+      .cw-room-list{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto;padding-right:2px}
       .cw-room-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-image-source:url(${plCard})}
       .cw-room-row img.av{width:36px;height:36px;image-rendering:pixelated;outline:2px solid #0b0d14;flex-shrink:0}
 
       .cw-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .cw-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
       .cw-lbl{line-height:0;margin-bottom:4px}
       .cw-chk{accent-color:#e8b04a;width:14px;height:14px;cursor:pointer;margin:0}
     `;
     document.head.appendChild(st);
+  }
+
+  function renderDiffPicker(curKey, readOnly) {
+    const cur = getDiff(curKey);
+    const pills = DIFF_LIST.map(dk => {
+      const d = DIFFICULTIES[dk], sel = dk === cur.key;
+      const pl = sel ? plateImg(d.color, 'rgba(24,27,38,0.96)', 'rgba(232,176,74,0.16)') : '';
+      return `<div class="cw-pl cw-diff ${readOnly ? 'ro' : ''}" ${readOnly ? '' : `data-diff="${dk}"`} ${pl ? `style="border-image-source:url(${pl})"` : ''}>
+        <div style="line-height:0">${pxt(d.name, sel ? d.color : '#efe4cd', 2)}</div>
+        <div style="line-height:0">${pxt(d.short, sel ? '#efe4cd' : '#a79e8a', 2, '')}</div>
+      </div>`;
+    }).join('');
+    return `
+      <div class="cw-diffs">${pills}</div>
+      <div style="margin-top:6px;line-height:0">${pxt(cur.desc, cur.color, 2, '')}</div>
+    `;
+  }
+
+  function renderBiomes(curBiome, editable) {
+    return `<div class="cw-biomes">${BIOMES.map((b, i) => `
+      <div class="cw-pl cw-bio ${curBiome === i ? 'sel' : ''}" ${editable ? `data-bio="${i}"` : ''}>
+        <img class="bi" src="assets/art/biome_${b.key}.png" alt="">
+        <div class="cw-bio-lbl">${pxt(b.name.split(' ')[0], curBiome === i ? '#ffe2a0' : '#efe4cd', 2, '')}</div>
+      </div>
+    `).join('')}</div>`;
+  }
+
+  function renderSubHeader(title, backTarget) {
+    return `
+      <div class="cw-head">
+        <div class="cw-row">
+          ${backTarget ? `<button class="cw-pl cw-btn sm" data-nav="${backTarget}">${pxt('←', '#efe4cd', 2)}</button>` : ''}
+          ${ic('flame', 2)}${pxt(title, '#ffd9a8', 2)}
+        </div>
+        <div class="cw-row">
+          <button class="cw-pl cw-btn sm ${R.hd ? 'pri' : ''}" id="cw-gfx-btn" title="Графика (HD / Пиксель)">${pxt(R.hd ? 'HD' : 'Пиксель', R.hd ? '#ffe2a0' : '#efe4cd', 2)}</button>
+          <button class="cw-pl cw-btn sm" id="cw-mus-btn">${ic(AU.musicMuted ? 'ambMute' : 'amb', 2)}${pxt(AU.musicMuted ? 'Эмбиент: Выкл' : 'Эмбиент: Вкл', '#efe4cd', 2)}</button>
+          ${hasStarted ? `<button class="cw-pl cw-btn sm red" id="cw-close-menu" title="Вернуться в игру (Esc)">${pxt('X', '#ffd2c8', 2)}</button>` : ''}
+        </div>
+      </div>
+    `;
   }
 
   function render() {
@@ -217,95 +283,174 @@ const LOBBY = (() => {
     const netDot = NET.connected
       ? `<span class="cw-dot on"></span>${pxt('Онлайн', '#9fd08a', 2)}`
       : `<span class="cw-dot loc"></span>${pxt('Локально', '#e8b04a', 2)}`;
-    const musLbl = AU.musicMuted ? 'Музыка: Выкл' : 'Музыка: Вкл';
+    const ambLbl = AU.musicMuted ? 'Эмбиент: Выкл' : 'Эмбиент: Вкл';
     const gfxLbl = R.hd ? 'HD' : 'Пиксель';
+    const myFac = getFaction(profile.faction);
 
-    let body = '';
-    if (view === 'main') {
-      const avHtml = AVATARS.map(a => `<div class="cw-pl cw-av ${profile.avatar === a.id ? 'sel' : ''}" data-av="${a.id}" title="${esc(a.name)}"><img src="${a.img}" alt=""></div>`).join('');
+    let panelCls = '';
+    let content = '';
+
+    if (view === 'home') {
+      panelCls = 'home';
+      content = `
+        <div class="cw-home-hero">
+          ${hasStarted ? `<button class="cw-pl cw-btn sm red cw-home-close" id="cw-close-menu" title="Вернуться в игру (Esc)">${pxt('X', '#ffd2c8', 2)}</button>` : ''}
+          <div>${ic('flame', 3)}</div>
+          <div style="line-height:0">${pxt('ASHENWARD', '#ffd9a8', 4)}</div>
+          <div style="line-height:0">${pxt('Тёмный Рубеж · by unrd', '#a79e8a', 2, '')}</div>
+        </div>
+        <div class="cw-home-menu">
+          ${hasStarted ? `<button class="cw-pl cw-btn pri lg" id="cw-resume-btn">${ic('hand', 2)}${pxt('Продолжить бой', '#ffe2a0', 2)}</button>` : ''}
+          <button class="cw-pl cw-btn ${hasStarted ? '' : 'pri'} lg" data-nav="solo_setup">${ic('flame', 2)}${pxt('Одиночная игра (Соло)', hasStarted ? '#efe4cd' : '#ffe2a0', 2)}</button>
+          <button class="cw-pl cw-btn lg" data-nav="coop_hub">${ic('banner', 2)}${pxt('Кооп / Мультиплеер (1–4)', '#efe4cd', 2)}</button>
+          <button class="cw-pl cw-prof-btn" data-nav="profile">
+            <div class="cw-row">
+              <img class="av" src="assets/art/${esc(profile.avatar)}.png" alt="">
+              <div style="display:flex;flex-direction:column;gap:4px;text-align:left">
+                <div style="line-height:0">${pxt(profile.name, '#efe4cd', 2)}</div>
+                <div style="line-height:0">${pxt(myFac.name, myFac.colorHex, 2, '')}</div>
+              </div>
+            </div>
+            ${pxt('Профиль →', '#a79e8a', 2, '')}
+          </button>
+        </div>
+        <div class="cw-home-foot">
+          <span class="cw-pl cw-badge">${netDot}</span>
+          <div class="cw-row">
+            <button class="cw-pl cw-btn sm ${R.hd ? 'pri' : ''}" id="cw-gfx-btn" title="Графика (HD / Пиксель)">${pxt(gfxLbl, R.hd ? '#ffe2a0' : '#efe4cd', 2)}</button>
+            <button class="cw-pl cw-btn sm" id="cw-mus-btn">${ic(AU.musicMuted ? 'ambMute' : 'amb', 2)}${pxt(ambLbl, '#efe4cd', 2)}</button>
+          </div>
+        </div>
+      `;
+    } else if (view === 'solo_setup') {
+      panelCls = 'wide';
       const facHtml = FACTION_LIST.map(fk => {
         const f = FACTIONS[fk], sel = profile.faction === fk;
         return `<div class="cw-pl cw-fac ${sel ? 'sel' : ''}" data-fac="${fk}">
           <img class="fa" src="${f.img}" alt="">
           <div class="cw-fac-info">
             <div style="line-height:0">${pxt(f.name, sel ? '#ffe2a0' : f.colorHex, 2)}</div>
-            <div style="line-height:0">${pxt(f.passiveName, '#efe4cd', 2)}</div>
-            <div>${pxWrap(f.passiveDesc, 390, '#a79e8a', 2, '')}</div>
+            <div style="line-height:0">${pxt(f.passiveName, '#efe4cd', 2, '')}</div>
+            <div>${pxWrap(f.passiveDesc, 175, '#a79e8a', 2, '')}</div>
           </div>
         </div>`;
       }).join('');
 
-      body = `
-        <div class="cw-grid2">
-          <div class="cw-pl cw-box">
-            <div class="cw-box-h">${ic('helm', 2)}${pxt('Командир', '#e8b04a', 2)}</div>
-            <div class="cw-lbl">${pxt('Имя в лобби', '#a79e8a', 2, '')}</div>
-            <input id="cw-nick" class="cw-pl cw-inp" maxlength="16" value="${esc(profile.name)}" placeholder="Ваше имя">
-            <div class="cw-lbl" style="margin-top:10px">${pxt('Безликий облик', '#a79e8a', 2, '')}</div>
-            <div class="cw-avatars">${avHtml}</div>
-            <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">
-              <button class="cw-pl cw-btn pri blk" id="cw-go-mp">${ic('banner', 2)}${pxt('Кооп / Сеть (1–4)', '#ffe2a0', 2)}</button>
-              <button class="cw-pl cw-btn blk" id="cw-go-bot">${ic('guard', 2)}${pxt('Быстрый Кооп с ботами', '#efe4cd', 2)}</button>
-              <button class="cw-pl cw-btn blk" id="cw-go-solo">${ic('flame', 2)}${pxt('Классический Соло', '#efe4cd', 2)}</button>
-            </div>
-          </div>
-          <div class="cw-pl cw-box">
-            <div class="cw-box-h">${ic('star', 2)}${pxt('Выбор фракции', '#e8b04a', 2)}</div>
-            <div class="cw-factions">${facHtml}</div>
-          </div>
+      content = `
+        ${renderSubHeader('Одиночная игра · Настройка', 'home')}
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('skull', 2)}${pxt('1. Уровень сложности', '#e8b04a', 2)}</div>
+          ${renderDiffPicker(profile.diff, false)}
+        </div>
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('star', 2)}${pxt('2. Фракция', '#e8b04a', 2)}</div>
+          <div class="cw-factions">${facHtml}</div>
+        </div>
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('flame', 2)}${pxt('3. Земля осады', '#e8b04a', 2)}</div>
+          ${renderBiomes(profile.biome, true)}
+        </div>
+        <div class="cw-foot">
+          <button class="cw-pl cw-btn" data-nav="home">${pxt('← Назад', '#efe4cd', 2)}</button>
+          <button class="cw-pl cw-btn pri" id="cw-start-solo">${ic('flame', 2)}${pxt('Начать осаду', '#ffe2a0', 2)}</button>
         </div>
       `;
-    } else if (view === 'browser') {
+    } else if (view === 'coop_hub') {
       const list = NET.listLobbies();
-      const rows = list.length ? list.map(r => `
+      const rows = list.length ? list.map(r => {
+        const df = getDiff(r.diff);
+        return `
         <div class="cw-pl cw-room-row">
           <div class="cw-row">
             <img class="av" src="assets/art/${esc(r.hostAvatar || 'avatar_1')}.png" alt="">
             <div style="display:flex;flex-direction:column;gap:4px">
               <div class="cw-row" style="gap:6px">${r.isPrivate ? ic('lock', 2) : ic('banner', 2)}${pxt(r.name + ' [' + r.code + ']', '#e8b04a', 2)}</div>
-              <div style="line-height:0">${pxt(r.hostName + ' · ' + (BIOMES[r.biome] || BIOMES[0]).name + ' · ' + r.active + '/4', '#a79e8a', 2, '')}</div>
+              <div style="line-height:0">${pxt(r.hostName + ' · ' + df.short + ' · ' + (BIOMES[r.biome] || BIOMES[0]).name.split(' ')[0] + ' · ' + r.active + '/4', '#a79e8a', 2, '')}</div>
             </div>
           </div>
           <button class="cw-pl cw-btn sm pri" data-join="${esc(r.code)}" data-priv="${r.hasPass ? '1' : '0'}">${pxt('Войти', '#ffe2a0', 2)}</button>
-        </div>
-      `).join('') : `<div style="padding:16px;text-align:center">${pxWrap('Открытых комнат пока нет — создайте свою!', 340, '#a79e8a', 2, '')}</div>`;
+        </div>`;
+      }).join('') : `<div style="padding:14px;text-align:center">${pxWrap('Открытых комнат пока нет — создайте свою или запустите Кооп с ботами!', 480, '#a79e8a', 2, '')}</div>`;
 
-      body = `
-        <div class="cw-grid2">
-          <div class="cw-pl cw-box">
-            <div class="cw-box-h">${ic('banner', 2)}${pxt('Открытые комнаты', '#e8b04a', 2)}</div>
-            <div class="cw-room-list">${rows}</div>
-            <div style="margin-top:10px;border-top:2px solid #2e261d;padding-top:10px">
-              <div class="cw-lbl">${pxt('Войти по коду', '#a79e8a', 2, '')}</div>
-              <div class="cw-row">
-                <input id="cw-jcode" class="cw-pl cw-inp" style="width:92px;text-transform:uppercase" maxlength="6" placeholder="КОД">
-                <input id="cw-jpass" class="cw-pl cw-inp" style="width:112px" placeholder="Пароль">
-                <button class="cw-pl cw-btn sm pri" id="cw-join-code">${pxt('Войти', '#ffe2a0', 2)}</button>
-              </div>
-              ${errMsg ? `<div style="margin-top:6px;line-height:0">${pxt(errMsg, '#e5553c', 2)}</div>` : ''}
+      content = `
+        ${renderSubHeader('Кооп / Мультиплеер (1–4)', 'home')}
+        <div class="cw-coop-top">
+          <button class="cw-pl cw-btn pri lg" id="cw-go-bot">${ic('guard', 2)}${pxt('Быстрый Кооп с ботами', '#ffe2a0', 2)}</button>
+          <button class="cw-pl cw-btn lg" data-nav="create_room">${ic('banner', 2)}${pxt('Создать сетевую комнату', '#efe4cd', 2)}</button>
+        </div>
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('banner', 2)}${pxt('Открытые комнаты', '#e8b04a', 2)}</div>
+          <div class="cw-room-list">${rows}</div>
+          <div style="margin-top:10px;border-top:2px solid #2e261d;padding-top:10px">
+            <div class="cw-row">
+              ${pxt('По коду:', '#a79e8a', 2, '')}
+              <input id="cw-jcode" class="cw-pl cw-inp" style="width:94px;text-transform:uppercase" maxlength="6" placeholder="КОД">
+              <input id="cw-jpass" class="cw-pl cw-inp" style="width:128px" placeholder="Пароль">
+              <button class="cw-pl cw-btn sm pri" id="cw-join-code">${pxt('Войти', '#ffe2a0', 2)}</button>
             </div>
+            ${errMsg ? `<div style="margin-top:6px;line-height:0">${pxt(errMsg, '#e5553c', 2)}</div>` : ''}
           </div>
-          <div class="cw-pl cw-box">
-            <div class="cw-box-h">${ic('flame', 2)}${pxt('Создать комнату', '#e8b04a', 2)}</div>
-            <div class="cw-lbl">${pxt('Название комнаты', '#a79e8a', 2, '')}</div>
-            <input id="cw-rname" class="cw-pl cw-inp" maxlength="24" value="${esc(profile.roomName || ('Осада ' + profile.name))}">
-            <div class="cw-row" style="margin-top:10px">
-              <label style="cursor:pointer;display:flex;align-items:center;gap:8px">
-                <input type="checkbox" class="cw-chk" id="cw-rpriv" ${profile.isPrivate ? 'checked' : ''}>
-                ${pxt('Закрытая комната (код/пароль)', '#efe4cd', 2)}
-              </label>
-            </div>
-            <div style="margin-top:8px">
-              <input id="cw-rpass" class="cw-pl cw-inp" maxlength="16" value="${esc(profile.password)}" placeholder="Пароль (необязательно)">
-            </div>
-            <div class="cw-row" style="margin-top:12px">
-              <button class="cw-pl cw-btn pri" id="cw-create-room">${ic('banner', 2)}${pxt('Создать лобби', '#ffe2a0', 2)}</button>
-              <button class="cw-pl cw-btn" id="cw-back-main">${pxt('← Назад', '#efe4cd', 2)}</button>
-            </div>
+        </div>
+        <div class="cw-foot">
+          <button class="cw-pl cw-btn" data-nav="home">${pxt('← Назад', '#efe4cd', 2)}</button>
+          <span class="cw-pl cw-badge">${netDot}</span>
+        </div>
+      `;
+    } else if (view === 'create_room') {
+      panelCls = 'med';
+      content = `
+        ${renderSubHeader('Создать комнату', 'coop_hub')}
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-lbl">${pxt('Название комнаты', '#a79e8a', 2, '')}</div>
+          <input id="cw-rname" class="cw-pl cw-inp" maxlength="24" value="${esc(profile.roomName || ('Осада ' + profile.name))}">
+          <div class="cw-row" style="margin-top:10px">
+            <label style="cursor:pointer;display:flex;align-items:center;gap:8px">
+              <input type="checkbox" class="cw-chk" id="cw-rpriv" ${profile.isPrivate ? 'checked' : ''}>
+              ${pxt('Закрытая комната (код/пароль)', '#efe4cd', 2)}
+            </label>
           </div>
+          <div style="margin-top:8px">
+            <input id="cw-rpass" class="cw-pl cw-inp" maxlength="16" value="${esc(profile.password)}" placeholder="Пароль (необязательно)">
+          </div>
+        </div>
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('skull', 2)}${pxt('Уровень сложности', '#e8b04a', 2)}</div>
+          ${renderDiffPicker(profile.diff, false)}
+        </div>
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('flame', 2)}${pxt('Земля осады', '#e8b04a', 2)}</div>
+          ${renderBiomes(profile.biome, true)}
+        </div>
+        <div class="cw-foot">
+          <button class="cw-pl cw-btn" data-nav="coop_hub">${pxt('← Назад', '#efe4cd', 2)}</button>
+          <button class="cw-pl cw-btn pri" id="cw-create-room">${ic('banner', 2)}${pxt('Создать лобби', '#ffe2a0', 2)}</button>
+        </div>
+      `;
+    } else if (view === 'profile') {
+      panelCls = 'med';
+      const avHtml = AVATARS.map(a => `<div class="cw-pl cw-av ${profile.avatar === a.id ? 'sel' : ''}" data-av="${a.id}" title="${esc(a.name)}"><img src="${a.img}" alt=""></div>`).join('');
+      const facBtns = FACTION_LIST.map(fk => {
+        const f = FACTIONS[fk], sel = profile.faction === fk;
+        return `<button class="cw-pl cw-btn sm ${sel ? 'pri' : ''}" data-fac="${fk}">${pxt(f.name, sel ? '#ffe2a0' : f.colorHex, 2)}</button>`;
+      }).join('');
+      content = `
+        ${renderSubHeader('Профиль командира', 'home')}
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-lbl">${pxt('Имя в лобби', '#a79e8a', 2, '')}</div>
+          <input id="cw-nick" class="cw-pl cw-inp" maxlength="16" value="${esc(profile.name)}" placeholder="Ваше имя">
+          <div class="cw-lbl" style="margin-top:12px">${pxt('Безликий облик (аватарка)', '#a79e8a', 2, '')}</div>
+          <div class="cw-avatars">${avHtml}</div>
+          <div class="cw-lbl" style="margin-top:12px">${pxt('Фракция по умолчанию', '#a79e8a', 2, '')}</div>
+          <div class="cw-row" style="margin-top:4px">${facBtns}</div>
+          <div style="margin-top:8px">${pxWrap(myFac.passiveName + ': ' + myFac.passiveDesc, 480, '#a79e8a', 2, '')}</div>
+        </div>
+        <div class="cw-foot">
+          <span></span>
+          <button class="cw-pl cw-btn pri" data-nav="home">${pxt('Готово', '#ffe2a0', 2)}</button>
         </div>
       `;
     } else if (view === 'room' && NET.room) {
+      panelCls = 'wide';
       const rm = NET.room;
       const myIdx = NET.mySlotIndex();
       const slotsHtml = rm.slots.map((s, i) => {
@@ -327,37 +472,30 @@ const LOBBY = (() => {
         </div>`;
       }).join('');
 
-      const bioHtml = BIOMES.map((b, i) => `
-        <div class="cw-pl cw-bio ${rm.biome === i ? 'sel' : ''}" data-bio="${i}">
-          <img class="bi" src="assets/art/biome_${b.key}.png" alt="">
-          <div class="cw-bio-lbl">${pxt(b.name.split(' ')[0], rm.biome === i ? '#ffe2a0' : '#efe4cd', 2, '')}</div>
-        </div>
-      `).join('');
-
       const facPick = FACTION_LIST.map(fk => {
         const f = FACTIONS[fk], mine = rm.slots[myIdx] && rm.slots[myIdx].faction === fk;
         return `<button class="cw-pl cw-btn sm ${mine ? 'pri' : ''}" data-myfac="${fk}">${pxt(f.name.split(' ')[0], mine ? '#ffe2a0' : f.colorHex, 2)}</button>`;
       }).join('');
 
-      body = `
-        <div class="cw-pl cw-box" style="margin-bottom:10px">
-          <div class="cw-row" style="justify-content:space-between">
-            <div style="display:flex;flex-direction:column;gap:4px">
-              <div class="cw-row" style="gap:6px">${rm.isPrivate ? ic('lock', 2) : ic('banner', 2)}${pxt(rm.name + ' · Код: ' + rm.code, '#e8b04a', 2)}</div>
-              <div style="line-height:0">${pxt('Общая Цитадель · Туман на пустых ветках · Бедствие каждые 5 волн', '#a79e8a', 2, '')}</div>
-            </div>
-            <div class="cw-row">
-              <button class="cw-pl cw-btn sm" id="cw-copy-link">${ic('hand', 2)}${pxt('Ссылка', '#efe4cd', 2)}</button>
-              <button class="cw-pl cw-btn sm red" id="cw-leave-room">${pxt('Выйти', '#ffb4a4', 2)}</button>
-            </div>
+      content = `
+        ${renderSubHeader(rm.name + ' · Код: ' + rm.code, null)}
+        <div class="cw-row" style="justify-content:space-between;margin-bottom:10px">
+          <div style="line-height:0">${pxt('Общая Цитадель · Туман на пустых ветках · Бедствия по волнам', '#a79e8a', 2, '')}</div>
+          <div class="cw-row">
+            <button class="cw-pl cw-btn sm" id="cw-copy-link">${ic('hand', 2)}${pxt('Ссылка', '#efe4cd', 2)}</button>
+            <button class="cw-pl cw-btn sm red" id="cw-leave-room">${pxt('Выйти', '#ffb4a4', 2)}</button>
           </div>
         </div>
-        <div class="cw-slots" style="margin-bottom:10px">${slotsHtml}</div>
-        <div class="cw-pl cw-box" style="margin-bottom:10px">
-          <div class="cw-box-h">${ic('flame', 2)}${pxt('Земля осады', '#e8b04a', 2)}</div>
-          <div class="cw-biomes">${bioHtml}</div>
+        <div class="cw-slots cw-sec">${slotsHtml}</div>
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('skull', 2)}${pxt('Уровень сложности', '#e8b04a', 2)}</div>
+          ${renderDiffPicker(rm.diff || 'normal', !rm.isHost)}
         </div>
-        <div class="cw-row" style="justify-content:space-between">
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-sec-h">${ic('flame', 2)}${pxt('Земля осады', '#e8b04a', 2)}</div>
+          ${renderBiomes(rm.biome, rm.isHost)}
+        </div>
+        <div class="cw-foot">
           <div class="cw-row">
             ${pxt('Фракция:', '#a79e8a', 2, '')}
             ${facPick}
@@ -371,30 +509,19 @@ const LOBBY = (() => {
       `;
     }
 
-    root.innerHTML = `
-      <div class="cw-pl cw-panel">
-        <div class="cw-panel-in">
-          <div class="cw-head">
-            <div>
-              <div class="cw-title-row">${ic('flame', 3)}${pxt('ASHENWARD · ТЁМНЫЙ РУБЕЖ', '#ffd9a8', 3)}</div>
-              <div class="cw-sub-row">${pxt('Кооперативная защита цитадели · 1–4 игрока · by unrd', '#a79e8a', 2, '')}</div>
-            </div>
-            <div class="cw-row">
-              <span class="cw-pl cw-badge">${netDot}</span>
-              <button class="cw-pl cw-btn sm ${R.hd ? 'pri' : ''}" id="cw-gfx-btn" title="Переключить режим графики (HD / Пиксель)">${pxt(gfxLbl, R.hd ? '#ffe2a0' : '#efe4cd', 2)}</button>
-              <button class="cw-pl cw-btn sm" id="cw-mus-btn">${ic('music', 2)}${pxt(musLbl, '#efe4cd', 2)}</button>
-              ${hasStarted ? `<button class="cw-pl cw-btn sm red" id="cw-close-menu" title="Вернуться в игру (Esc)">${pxt('X', '#ffd2c8', 2)}</button>` : ''}
-            </div>
-          </div>
-          ${body}
-        </div>
-      </div>
-    `;
+    root.innerHTML = `<div class="cw-pl cw-panel ${panelCls}"><div class="cw-panel-in">${content}</div></div>`;
     bindEvents();
   }
 
   function bindEvents() {
     const q = id => root.querySelector('#' + id);
+    root.querySelectorAll('[data-nav]').forEach(el => el.onclick = () => {
+      AU.unlock(); AU.setMusicMode('menu');
+      errMsg = '';
+      view = el.dataset.nav;
+      render();
+    });
+
     const nick = q('cw-nick');
     if (nick) nick.oninput = () => { profile.name = nick.value.trim() || 'Дозорный'; saveProfile(); };
     root.querySelectorAll('[data-av]').forEach(el => el.onclick = () => {
@@ -405,40 +532,53 @@ const LOBBY = (() => {
       AU.unlock(); AU.setMusicMode('menu');
       profile.faction = el.dataset.fac; saveProfile(); render();
     });
+    root.querySelectorAll('[data-diff]').forEach(el => el.onclick = () => {
+      AU.unlock();
+      const dk = el.dataset.diff;
+      profile.diff = dk; saveProfile();
+      if (view === 'room' && NET.room && NET.room.isHost) NET.hostSetRoom({ diff: dk });
+      else render();
+    });
+    root.querySelectorAll('[data-bio]').forEach(el => el.onclick = () => {
+      const bi = +el.dataset.bio;
+      profile.biome = bi;
+      if (view === 'room' && NET.room && NET.room.isHost) NET.hostSetRoom({ biome: bi });
+      else render();
+    });
+
     const gBtn = q('cw-gfx-btn');
     if (gBtn) gBtn.onclick = () => { setGraphicsMode(!R.hd); render(); };
     const mBtn = q('cw-mus-btn');
     if (mBtn) mBtn.onclick = () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); AU.setMusicMode(open ? 'menu' : 'battle'); render(); };
     const clBtn = q('cw-close-menu');
     if (clBtn) clBtn.onclick = () => closeToGame();
+    const resBtn = q('cw-resume-btn');
+    if (resBtn) resBtn.onclick = () => closeToGame();
 
-    const goMp = q('cw-go-mp');
-    if (goMp) goMp.onclick = () => { AU.unlock(); AU.setMusicMode('menu'); errMsg = ''; view = 'browser'; render(); };
-    const goBot = q('cw-go-bot');
-    if (goBot) goBot.onclick = () => {
-      AU.unlock();
-      NET.createRoom({ playerName: profile.name, avatar: profile.avatar, faction: profile.faction, roomName: 'Кооп ' + profile.name, biome: profile.biome, isPrivate: true, fillBots: true, botCount: 3 });
-      view = 'room'; render();
-    };
-    const goSolo = q('cw-go-solo');
-    if (goSolo) goSolo.onclick = () => {
+    const stSolo = q('cw-start-solo');
+    if (stSolo) stSolo.onclick = () => {
       AU.unlock();
       hasStarted = true;
       pausedByMenu = false;
       open = false;
-      startGameMode({ mode: 'solo', faction: profile.faction, avatar: profile.avatar, name: profile.name, biome: profile.biome });
+      startGameMode({ mode: 'solo', faction: profile.faction, avatar: profile.avatar, name: profile.name, biome: profile.biome, diff: profile.diff });
       render();
     };
 
-    const backM = q('cw-back-main');
-    if (backM) backM.onclick = () => { view = 'main'; render(); };
+    const goBot = q('cw-go-bot');
+    if (goBot) goBot.onclick = () => {
+      AU.unlock();
+      NET.createRoom({ playerName: profile.name, avatar: profile.avatar, faction: profile.faction, roomName: 'Кооп ' + profile.name, biome: profile.biome, diff: profile.diff, isPrivate: true, fillBots: true, botCount: 3 });
+      view = 'room'; render();
+    };
+
     const crBtn = q('cw-create-room');
     if (crBtn) crBtn.onclick = () => {
       AU.unlock();
       profile.roomName = (q('cw-rname') && q('cw-rname').value.trim()) || ('Осада ' + profile.name);
       profile.isPrivate = !!(q('cw-rpriv') && q('cw-rpriv').checked);
       profile.password = (q('cw-rpass') && q('cw-rpass').value.trim()) || '';
-      NET.createRoom({ playerName: profile.name, avatar: profile.avatar, faction: profile.faction, roomName: profile.roomName, isPrivate: profile.isPrivate, password: profile.password, biome: profile.biome, fillBots: false });
+      NET.createRoom({ playerName: profile.name, avatar: profile.avatar, faction: profile.faction, roomName: profile.roomName, isPrivate: profile.isPrivate, password: profile.password, biome: profile.biome, diff: profile.diff, fillBots: false });
       view = 'room'; render();
     };
     const jcBtn = q('cw-join-code');
@@ -459,7 +599,7 @@ const LOBBY = (() => {
     });
 
     const lvBtn = q('cw-leave-room');
-    if (lvBtn) lvBtn.onclick = () => { NET.leaveRoom(); view = 'browser'; render(); };
+    if (lvBtn) lvBtn.onclick = () => { NET.leaveRoom(); view = 'coop_hub'; render(); };
     const cpBtn = q('cw-copy-link');
     if (cpBtn) cpBtn.onclick = () => {
       const u = location.origin + location.pathname + '?room=' + NET.room.code;
@@ -474,9 +614,6 @@ const LOBBY = (() => {
       const nxt = FACTION_LIST[(FACTION_LIST.indexOf(cur) + 1) % FACTION_LIST.length];
       NET.hostSetSlot(i, undefined, nxt);
     });
-    root.querySelectorAll('[data-bio]').forEach(el => el.onclick = () => {
-      if (NET.room && NET.room.isHost) NET.hostSetRoom({ biome: +el.dataset.bio });
-    });
     root.querySelectorAll('[data-myfac]').forEach(el => el.onclick = () => {
       profile.faction = el.dataset.myfac; saveProfile();
       NET.updateMyProfile({ faction: profile.faction });
@@ -490,8 +627,6 @@ const LOBBY = (() => {
     };
   }
 
-  // All in-game HUD elements (Team Strip, Crisis Event pill, Menu button, Defeat screen)
-  // are rendered natively on the #hud canvas in 72-ui.js using plate() & PX.text().
   function syncHud() {}
 
   function showSplash() {
@@ -546,16 +681,16 @@ const LOBBY = (() => {
     });
 
     NET.on('status', () => { if (open) render(); });
-    NET.on('lobbies', () => { if (open && view === 'browser') render(); });
+    NET.on('lobbies', () => { if (open && view === 'coop_hub') render(); });
     NET.on('room', r => {
-      if (r && r.error) { errMsg = r.error; view = 'browser'; }
+      if (r && r.error) { errMsg = r.error; view = 'coop_hub'; }
       if (open) render();
     });
     NET.on('start', rm => {
       hasStarted = true;
       pausedByMenu = false;
       open = false;
-      startGameMode({ mode: 'coop', room: rm, mySlot: NET.mySlotIndex() });
+      startGameMode({ mode: 'coop', room: rm, mySlot: NET.mySlotIndex(), diff: rm.diff || 'normal' });
       render();
     });
     NET.on('action', d => {
@@ -584,6 +719,7 @@ const LOBBY = (() => {
     get isOpen() { return open; },
     show() {
       if (hasStarted && G.mode === 'solo' && !G.paused) { G.paused = true; pausedByMenu = true; }
+      view = 'home';
       open = true;
       AU.setMusicMode('menu');
       render();

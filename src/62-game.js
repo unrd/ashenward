@@ -1,6 +1,6 @@
 
 Object.assign(G, {
-  press: 1, bountyMul: 1, dmgMul: 1, waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false,
+  press: 1, bountyMul: 1, dmgMul: 1, diff: 'normal', waveKills: 0, waveLeaks: 0, leaks: 0, leakTypes: {}, slowmo: 0, bossDown: false,
   queue: [], waveT: 0, nextIn: 0, spawning: false, bossWave: false, bossAlive: false, k: 0, phaseT: 0, banner: null, started: false, timeScale: 1, trickle: 0, clearT: 0, paused: false, speed: 1, best: 0, seen: {},
 });
 
@@ -12,7 +12,7 @@ const ROSTER = {
   necro: [18, 1, 1, 1.2, 7, .9], mummy: [15, 1, 2, .9, 7, .9], brute: [32, 1, 1, 2, 8, .7], golem: [40, 1, 1, 2, 8, .7], brood: [30, 1, 1, 2, 9, .6],
 };
 function waveMenu(k, level) {
-  const w = level * 5 + k, bio = G.B.bio, menu = [];
+  const diff = getDiff(), w = level * 5 + k + (diff.eliteShift || 0), bio = G.B.bio, menu = [];
   for (const ty in ROSTER) {
     const r = ROSTER[ty], mul = bio.mobs[ty] === undefined ? 1 : bio.mobs[ty], un = Math.min(r[4], bio.early[ty] || 99), wt = r[5] ? r[5] * mul : (bio.mobs[ty] || 0);
     if (w >= un && wt > 0) menu.push([ty, wt * (w === un && w > 1 ? 2.2 : 1)]);
@@ -27,14 +27,14 @@ function activeLaneIds() {
   return ids.length ? ids : [0];
 }
 function buildWave(k, level) {
-  const q = [], boss = k === 5, lv = 1 + .25 * level;
+  const q = [], boss = k === 5, lv = 1 + .25 * level, diff = getDiff();
   const lanes = activeLaneIds(), nAct = lanes.length;
   const coopMul = G.mode === 'coop' ? (1 + (nAct - 1) * 0.62) : 1;
-  let budget = (34 + 25 * (k - 1)) * lv * G.press * coopMul * (boss ? .72 : 1), heavy = 0, air = budget * .42;
-  const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press) * (G.mode === 'coop' ? (1 + (nAct - 1) * 0.14) : 1);
+  let budget = (34 + 25 * (k - 1)) * lv * G.press * coopMul * diff.budgetMul * (boss ? .72 : 1), heavy = 0, air = budget * .42;
+  const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press) * diff.hpMul * (G.mode === 'coop' ? (1 + (nAct - 1) * 0.14) : 1);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
   let t = .6, laneCursor = 0;
-  if (boss) q.push({ t: 2.2, type: bossType(), laneIdx: lanes[level % nAct], hpMul: (1 + .4 * level) * Math.pow(G.press, .4) * (G.mode === 'coop' ? (1 + (nAct - 1) * 0.35) : 1) });
+  if (boss) q.push({ t: 2.2, type: bossType(), laneIdx: lanes[level % nAct], hpMul: (1 + .4 * level) * Math.pow(G.press, .4) * diff.bossHpMul * (G.mode === 'coop' ? (1 + (nAct - 1) * 0.35) : 1) });
   while (budget > 0) {
     let r = rnd() * tot, type = 'skel'; for (const [ty, w] of menu) { r -= w; if (r <= 0) { type = ty; break; } }
     let R = ROSTER[type];
@@ -51,13 +51,19 @@ function buildWave(k, level) {
 function startWave() {
   G.k = G.k % 5 + 1; G.queue = buildWave(G.k, G.level); if (waveNumber() > G.best) { G.best = waveNumber(); try { localStorage.setItem('cinderwatch.best', '' + G.best); } catch (e) {} } G.waveT = 0; G.spawning = true; G.bossWave = G.k === 5; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
   sfx(G.bossWave ? 'hornBoss' : 'horn', G.B.cave.x, G.B.cave.z, 1.1);
-  if (G.k === 4) EV.prepareOmen(G.level, G.matchSeed || G.boardSeed);
+  const diff = getDiff(), wn = waveNumber(), cEvery = diff.crisisEvery || 5;
+  const isCrisisWave = (wn % cEvery === 0);
+  const isOmenWave = ((wn + 1) % cEvery === 0);
+  if (EV.active && !isCrisisWave) EV.clear();
+  if (isOmenWave) EV.prepareOmen(Math.floor(wn / cEvery), G.matchSeed || G.boardSeed);
+  if (isCrisisWave) EV.activate(Math.floor(wn / cEvery) - 1, G.matchSeed || G.boardSeed);
   if (G.bossWave) {
-    EV.activate(G.level, G.matchSeed || G.boardSeed);
     const evTitle = EV.active ? ' · ' + EV.active.name : '';
-    UI.banner('Волна ' + waveNumber() + ' · ' + MON[bossType()].name + evTitle, 4.0, true);
+    UI.banner('Волна ' + wn + ' · ' + MON[bossType()].name + evTitle, 4.0, true);
+  } else if (isCrisisWave && EV.active) {
+    UI.banner('Волна ' + wn + ' · Бедствие: ' + EV.active.name, 3.6, true);
   } else {
-    UI.banner('Волна ' + waveNumber(), 2.2, false);
+    UI.banner('Волна ' + wn, 2.2, false);
   }
 }
 function endWave() {
@@ -295,9 +301,10 @@ function activateBoard(B, lit) {
   G.padCov = null;
 }
 function beginBattle(first) {
-  const B = G.B;
+  const B = G.B, diff = getDiff();
+  G.maxLives = diff.lives;
   G.lives = G.maxLives;
-  const startGold = 300 + 80 * G.level;
+  const startGold = diff.startGold + 80 * G.level;
   if (G.mode === 'coop' && G.players.length) {
     for (const p of G.players) if (p.type !== 'closed') p.gold = startGold;
     G.gold = G.players[G.mySlot || 0] ? G.players[G.mySlot || 0].gold : startGold;
@@ -305,7 +312,7 @@ function beginBattle(first) {
     G.gold = startGold;
     if (G.players[0]) G.players[0].gold = startGold;
   }
-  G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1.55 + .2 * G.level; G.press = lerp(G.press, 1, .5); UI.goldShown = G.gold; G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; G.zones.length = 0; AI.think = .15; AI.wait = 0; AI.botT = [.4, .7, 1.0, 1.3];
+  G.bountyMul = (1 + .18 * G.level) * diff.bountyMul; G.dmgMul = (1.55 + .2 * G.level) * diff.dmgMul; G.press = lerp(G.press, 1, .5); UI.goldShown = G.gold; G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; G.zones.length = 0; AI.think = .15; AI.wait = 0; AI.botT = [.4, .7, 1.0, 1.3];
   EV.clear();
   const lanes = activeLaneIds();
   const n = 4 + Math.min(3, G.level);

@@ -458,7 +458,9 @@ const UI = (() => {
       const wide = !AU.ready && xl + wl + g3 + rightW + 5 * s + iR <= W;
       U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Звук выкл (M)' : 'Звук вкл (M)') : 'Вкл. звук', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
       xl += (wide ? wl : zb) + g3; }
-    sq('music', xl, zb, () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); if (!AU.musicMuted) AU.setMusicMode('battle'); }, AU.musicMuted ? 'Музыка выкл' : 'Музыка вкл', label(AU.musicMuted ? 'M-' : 'M+', AU.musicMuted ? COLR.dim : COLR.amber), !AU.musicMuted); xl += zb + g3;
+    { const ambOn = !AU.musicMuted, aIcn = ambOn ? 'amb' : 'ambMute', k = Math.max(s, Math.floor(zb / 14)), [iw3, ih3] = PX.iconSize(aIcn);
+      sq('music', xl, zb, () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); if (!AU.musicMuted) AU.setMusicMode('battle'); }, ambOn ? 'Эмбиент вкл' : 'Эмбиент выкл', (x, y) => { PX.icon(c, aIcn, x + Math.round((zb - iw3 * k) / 2), y + Math.round((zb - ih3 * k) / 2), k, ambOn ? 1 : .85); }, ambOn);
+      xl += zb + g3; }
     sq('gfx', xl, zb, () => { setGraphicsMode(!R.hd); sfx('uiClick', CAM.x, CAM.z, .6); }, R.hd ? 'Графика: HD (нажми для Пиксель)' : 'Графика: Пиксель (нажми для HD)', label(R.hd ? 'HD' : 'PI', R.hd ? COLR.amber : COLR.tx), R.hd); xl += zb + g3;
     let xr = Wr - 5 * s - zb; const cur = camZoomNow();
     if (nR === 3) { sq('full', xr, zb, toggleFull, 'Полный экран', corners, false); xr -= zb + g3; }
@@ -560,14 +562,14 @@ const UI = (() => {
     if (U.titleT < 7 && !U.menu && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
       const a = sat(Math.min((U.titleT - .4) * 1.5, (6.6 - U.titleT) * 1.2));
       if (a > 0) {
-        const sc = s * 2, t1 = 'ASHENWARD', full = G.B.bio.name + ' · Командир держит оборону, пока вы не примете власть.', t2 = tw(full) + pad * 4 > Wr - iL - 6 * s ? [G.B.bio.name, 'Кликните площадку,', 'чтобы принять командование.'] : [full]; if (G.best > 5) t2.push('Рекорд: волна ' + G.best);
+        const sc = s * 2, t1 = 'ASHENWARD', df = getDiff(), full = G.B.bio.name + ' · ' + df.name + ' (' + df.short + ') · Кликни площадку для игры.', t2 = tw(full) + pad * 4 > Wr - iL - 6 * s ? [G.B.bio.name + ' · ' + df.name, 'Кликните площадку,', 'чтобы принять командование.'] : [full]; if (G.best > 5) t2.push('Рекорд: волна ' + G.best);
         let w = PX.measure(t1) * sc; for (const l of t2) w = Math.max(w, tw(l)); w += pad * 4; const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s, yy = Hb - h - 12 * s - zb;
         c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
     }
     if (G.phase === 'defeat' && G.phaseT > 1.4 && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
-      const dA = sat((G.phaseT - 1.4) * 1.8), scT = s + 1, titleD = 'ЦИТАДЕЛЬ ПАЛА';
-      const subD = 'Волна ' + waveNumber() + ' · Убито врагов: ' + G.slain + (G.best > 1 ? (' · Рекорд: ' + G.best) : '');
+      const dA = sat((G.phaseT - 1.4) * 1.8), scT = s + 1, titleD = 'ЦИТАДЕЛЬ ПАЛА', dfD = getDiff();
+      const subD = dfD.name + ' · Волна ' + waveNumber() + ' · Убито: ' + G.slain + (G.best > 1 ? (' · Рекорд: ' + G.best) : '');
       const b1 = 'Начать заново', b2 = 'В главное меню';
       const bwD = Math.max(tw(b1), tw(b2)) + pad * 4, bhD = LH + pad * 2;
       const wD = Math.max(PX.measure(titleD) * scT, tw(subD), bwD * 2 + 4 * s) + pad * 4;
@@ -580,8 +582,8 @@ const UI = (() => {
       const byD = yD + hD - pad * 1.5 - bhD, bx1 = Math.round(W / 2 - bwD - 2 * s), bx2 = Math.round(W / 2 + 2 * s);
       const h1 = over(bx1, byD, bwD, bhD), h2 = over(bx2, byD, bwD, bhD);
       U.hud.push({ id: 'retry', x: bx1, y: byD, w: bwD, h: bhD, hot: h1, fn: () => {
-        if (G.mode === 'coop' && NET.room) startGameMode({ mode: 'coop', room: NET.room, mySlot: G.mySlot });
-        else startGameMode({ mode: 'solo', faction: G.soloFaction, biome: BIOME.start });
+        if (G.mode === 'coop' && NET.room) startGameMode({ mode: 'coop', room: NET.room, mySlot: G.mySlot, diff: G.diff });
+        else startGameMode({ mode: 'solo', faction: G.soloFaction, biome: BIOME.start, diff: G.diff });
       }, hud: true });
       U.hud.push({ id: 'toMenu', x: bx2, y: byD, w: bwD, h: bhD, hot: h2, fn: () => { if (typeof LOBBY !== 'undefined') LOBBY.show(); }, hud: true });
       if (h1 || h2) U.hudHot = true;
