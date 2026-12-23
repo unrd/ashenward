@@ -29,7 +29,54 @@ const UI = (() => {
   function text(str, x, y, col, o) { return PX.text(U.ctx, str, x, y, U.s, col || COLR.tx, o); }
   const tw = str => PX.measure(str) * U.s;
 
+  const AV_IMGS = {};
+  function preloadAvatars() {
+    if (typeof AVATARS === 'undefined') return;
+    for (const a of AVATARS) {
+      if (AV_IMGS[a.id]) continue;
+      const im = new Image(); im.src = a.img; AV_IMGS[a.id] = im;
+    }
+  }
+  function drawPixelShield(c, cx, cy, s, borderHex, avatarId, dim) {
+    const sw = 16 * s, sh = 18 * s, x0 = Math.round(cx - sw / 2), y0 = Math.round(cy - sh / 2);
+    // Stepped dark fantasy pixel shield outline + colored border + clipped faceless avatar
+    const rows = [
+      [1, 14], [0, 16], [0, 16], [0, 16], [0, 16], [0, 16],
+      [0, 16], [0, 16], [0, 16], [0, 16], [0, 16], [1, 14],
+      [1, 14], [2, 12], [3, 10], [4, 8], [5, 6], [6, 4],
+    ];
+    c.save();
+    if (dim) c.globalAlpha *= 0.62;
+    // Outer black outline (1 pixel step)
+    c.fillStyle = COLR.dark;
+    for (let r = 0; r < rows.length; r++) c.fillRect(x0 + (rows[r][0] - 1) * s, y0 + r * s, (rows[r][1] + 2) * s, s);
+    c.fillRect(x0 + 1 * s, y0 - s, 14 * s, s);
+    c.fillRect(x0 + 6 * s, y0 + rows.length * s, 4 * s, s);
+    // Colored shield rim
+    c.fillStyle = borderHex;
+    for (let r = 0; r < rows.length; r++) c.fillRect(x0 + rows[r][0] * s, y0 + r * s, rows[r][1] * s, s);
+    // Clip to inner shield cavity and draw pixelated faceless avatar
+    c.beginPath();
+    c.moveTo(x0 + 2 * s, y0 + 2 * s);
+    c.lineTo(x0 + 14 * s, y0 + 2 * s);
+    c.lineTo(x0 + 14 * s, y0 + 11 * s);
+    c.lineTo(x0 + 8 * s, y0 + 16 * s);
+    c.lineTo(x0 + 2 * s, y0 + 11 * s);
+    c.closePath();
+    c.clip();
+    c.fillStyle = '#090b11';
+    c.fillRect(x0 + 2 * s, y0 + 2 * s, 12 * s, 14 * s);
+    const im = AV_IMGS[avatarId];
+    if (im && im.complete && im.naturalWidth > 0) {
+      c.imageSmoothingEnabled = false;
+      c.drawImage(im, x0 + 2 * s, y0 + 2 * s, 12 * s, 14 * s);
+    }
+    c.restore();
+    return y0 + sh;
+  }
+
   function initUI() {
+    preloadAvatars();
     const cv = document.getElementById('hud'); U.ctx = cv.getContext('2d'); U.ctx.imageSmoothingEnabled = false;
     const mk = (seg, col) => {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((seg + 1) * 6), 3)); const idx = [];
@@ -41,6 +88,8 @@ const UI = (() => {
     U.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     const D = () => R.dpr || 1, pos = e => [e.clientX * D(), e.clientY * D()];
     window.addEventListener('pointerdown', e => {
+      if (typeof LOBBY !== 'undefined' && LOBBY.isOpen) return;
+      if (e.target && e.target !== R.canvas && e.target.id !== 'hud') return;
       const [x, y] = pos(e); U.touch = e.pointerType !== 'mouse'; U.mx = x; U.my = y; U.inside = true; U.gp.active = false; U.moved = 0;
       U.ptrs.set(e.pointerId, { x, y, x0: x, y0: y });
       audioGesture();
@@ -71,8 +120,8 @@ const UI = (() => {
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     window.addEventListener('pointerleave', () => { if (!U.ptrs.size) U.inside = false; });
     document.addEventListener('mouseleave', () => { if (!U.ptrs.size) U.inside = false; });
-    window.addEventListener('wheel', e => { const [x, y] = pos(e), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; camZoomTo(camZoomNow() * Math.exp(-clamp(d, -160, 160) * (e.ctrlKey ? .012 : .0024)), x, y, 16); e.preventDefault(); }, { passive: false });
-    const stop = e => { if (e.cancelable) e.preventDefault(); };
+    window.addEventListener('wheel', e => { if (typeof LOBBY !== 'undefined' && LOBBY.isOpen) return; const [x, y] = pos(e), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; camZoomTo(camZoomNow() * Math.exp(-clamp(d, -160, 160) * (e.ctrlKey ? .012 : .0024)), x, y, 16); e.preventDefault(); }, { passive: false });
+    const stop = e => { if (typeof LOBBY !== 'undefined' && LOBBY.isOpen) return; if (e.cancelable) e.preventDefault(); };
     for (const ev of ['touchmove', 'touchcancel', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, stop, { passive: false });
     document.addEventListener('touchstart', e => {
       stop(e); const n = e.touches.length;
@@ -85,6 +134,7 @@ const UI = (() => {
     window.addEventListener('blur', () => U.keys.clear());
     window.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
+      if (typeof LOBBY !== 'undefined' && LOBBY.isOpen) return;
       if (PAN[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { U.keys.add(e.code); e.preventDefault(); }
       if (e.repeat) return; audioGesture(); U.keepAwake(); U.touch = false;
       const k = e.key;
@@ -150,6 +200,7 @@ const UI = (() => {
     const cam = R.cam; _o.set(mx / R.dw * 2 - 1, 1 - my / R.dh * 2, -1).unproject(cam); cam.getWorldDirection(_d);
     let best = null, bd = 1e9; const slop = U.touch ? clamp(24 * (R.viewW || 40) / (R.cssW || 800), 1.55, 2.3) : 1.55;
     for (const pad of G.B.pads) {
+      if (pad.locked) continue;
       const top = pad.tower ? Math.min(3.4, pad.tower.mounts ? pad.tower.mounts.top : 2) : .1;
       for (let h = 0; h <= top; h += .6) {
         const t = (pad.y + h - _o.y) / _d.y, x = _o.x + _d.x * t, z = _o.z + _d.z * t, d = Math.hypot(x - pad.x, z - pad.z), r = h === 0 ? slop : slop - .55;
@@ -206,7 +257,7 @@ const UI = (() => {
     if (G.slain !== U.lastSlain) { U.lastSlain = G.slain; U.slainBump = 1; }
     { const dpr = R.dpr || 1, iw = n => PX.iconSize(n)[0], m3 = PX.measure('000'); let sc = Math.max(2, Math.round(clamp(Math.min(R.cssH / 430, R.cssW / 225), 1.6, 4) * dpr));
       let st = 4; for (const [ic, v] of [['flame', G.lives], ['coin', Math.floor(U.goldShown)], ['skull', G.slain]]) st += iw(ic) + 8 + Math.max(PX.measure('' + v), m3);
-      const cm = Math.max(iw('helm') + 3 + PX.measure('AI commander'), PX.measure(U.touch ? 'Tap a pad to play' : 'Click a pad to take over')) + 12, minS = Math.max(2, Math.ceil(1.3 * dpr));
+      const cm = Math.max(iw('helm') + 3 + PX.measure('AI-командир'), PX.measure(U.touch ? 'Нажми на площадку' : 'Кликни площадку для игры')) + 12, minS = Math.max(2, Math.ceil(1.3 * dpr));
       while (sc > minS && (st + cm + 13) * sc + R.safe[0] + R.safe[2] > R.dw) sc--;
       U.s = sc; }
     U.panning = !!(U.gest && U.gest.mode === 'pan');
@@ -222,10 +273,14 @@ const UI = (() => {
     if (!U.coins.length && U.goldShown < G.gold) U.goldShown = Math.min(G.gold, U.goldShown + Math.max(1, (G.gold - U.goldShown) * 6 * dt));
     const tgt = U.menu ? U.menu : (U.gp.active && U.gp.sel >= 0 && G.phase === 'play' ? { pad: G.B.pads[U.gp.sel], tower: G.B.pads[U.gp.sel].tower } : U.hover);
     if (tgt && G.B && G.phase === 'play') {
-      const pad = tgt.pad, pulse = .5 + .5 * Math.sin(G.t * 5);
-      setRing(U.padMesh, pad.x, pad.z, 1.5, .1); U.padMesh.material.opacity = .45 + .25 * pulse;
-      let range = 0; if (tgt.tower) range = tgt.tower.range; else { const kind = (U.menu && (U.menu.sel || (U.hotBtn && U.hotBtn.kind))) || U.armed || (U.menu && U.btns[U.menu.focus] && U.gp.active && U.btns[U.menu.focus].kind) || 'archer'; range = TOWER[kind].range[0]; }
-      setRing(U.rangeMesh, pad.x, pad.z, range, .07); U.rangeMesh.material.opacity = .34;
+      const pad = tgt.pad, pulse = .5 + .5 * Math.sin(G.t * 5), myS = G.mySlot || 0;
+      const ownCol = (G.mode === 'coop' && pad.owner >= 0 && SLOT_COLORS[pad.owner]) ? SLOT_COLORS[pad.owner].three : 0xffd278;
+      const isMine = G.mode !== 'coop' || pad.owner === myS;
+      U.padMesh.material.color.setHex(ownCol);
+      U.rangeMesh.material.color.setHex(isMine ? 0xffc86a : ownCol);
+      setRing(U.padMesh, pad.x, pad.z, 1.5, .1); U.padMesh.material.opacity = isMine ? (.52 + .28 * pulse) : .35;
+      let range = 0; if (tgt.tower) range = tgt.tower.range; else { const kind = (U.menu && (U.menu.sel || (U.hotBtn && U.hotBtn.kind))) || U.armed || (U.menu && U.btns[U.menu.focus] && U.gp.active && U.btns[U.menu.focus].kind) || 'archer'; range = getTowerDefForSlot(kind, pad.owner >= 0 ? pad.owner : myS).range[0] * getFactionRangeMul(); }
+      setRing(U.rangeMesh, pad.x, pad.z, range, .07); U.rangeMesh.material.opacity = isMine ? .38 : .22;
     } else { U.padMesh.visible = false; U.rangeMesh.visible = false; }
     R.canvas.style.cursor = U.panning ? 'grabbing' : (U.hotBtn || U.hover || U.hudHot) ? 'pointer' : 'default';
   }
@@ -243,6 +298,52 @@ const UI = (() => {
       c.globalAlpha = 1;
       if (b.boss) text(b.name, p.x, y - LH - 2 * pix, COLR.tx, { align: 'c', outline: COLR.dark });
     }
+    // Co-op world markers: hover-only pad/tower ownership tooltip + Spawn-portal avatar shields
+    if (G.mode === 'coop' && G.B && G.B.isCoop && (G.phase === 'play' || G.phase === 'defeat') && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
+      const myS = G.mySlot || 0, ms = Math.max(2, s - 1), mLH = PX.LINE * ms;
+      // 1) Compact Heraldic Pixel Shield with Faceless Avatar + Nickname above each Spawn Portal
+      for (const lane of G.B.lanes) {
+        if (!lane.cave) continue;
+        const pl = G.players[lane.id], sc = SLOT_COLORS[lane.id] || SLOT_COLORS[0];
+        const p = proj(lane.cave.x, (lane.cave.y || 0) + 4.0, lane.cave.z);
+        if (p.x < -80 || p.x > W + 80 || p.y < -80 || p.y > H + 80) continue;
+        const closed = !lane.active || !pl || pl.type === 'closed';
+        const isMe = !closed && lane.id === myS;
+        const shS = Math.max(1, ms - (CAM.zoom < 0.72 ? 1 : 0));
+        const botY = drawPixelShield(c, p.x, p.y - 3 * shS, shS, closed ? '#4a433a' : sc.hex, pl ? pl.avatar : 'avatar_1', closed);
+        const lbl = closed ? 'Туман войны' : (pl.name + (isMe ? ' (Вы)' : pl.type === 'bot' ? ' [Бот]' : ''));
+        const tS = Math.max(1, ms - (CAM.zoom < 0.72 ? 1 : 0));
+        const tw2 = PX.measure(lbl) * tS, pw2 = tw2 + 6 * tS, ph2 = PX.LINE * tS + 4 * tS, px2 = Math.round(p.x - pw2 / 2), py2 = Math.round(botY + 2 * tS);
+        c.globalAlpha = closed ? .58 : .92;
+        plate(px2, py2, pw2, ph2, { bd: closed ? '#4a433a' : sc.hex, bg: COLR.bg });
+        PX.text(c, lbl, p.x, py2 + 2 * tS, tS, closed ? COLR.dim : (isMe ? COLR.amber : COLR.tx), { align: 'c' });
+        c.globalAlpha = 1;
+      }
+      // 2) Hover-only explicit ownership tooltip on hovered pad or tower (clean uncluttered map!)
+      if (U.hover && !U.menu && G.phase === 'play') {
+        const pad = U.hover.pad, twr = U.hover.tower;
+        const ownerIdx = twr ? twr.owner : pad.owner;
+        const isMe = ownerIdx === myS, pl = G.players[ownerIdx], sc = SLOT_COLORS[ownerIdx] || SLOT_COLORS[0];
+        const p = proj(pad.x, pad.y + (twr ? 2.6 : 1.25), pad.z);
+        let lbl = '';
+        if (twr) {
+          lbl = isMe ? ('Ваша · ' + twr.def.name) : ('Башня: ' + (pl ? pl.name : 'союзник'));
+        } else {
+          lbl = isMe
+            ? (pad.sharedZone ? 'Ваш слот · Общая дорога' : 'Ваш слот для постройки')
+            : (pad.sharedZone ? ('Общая дорога · ' + (pl ? pl.name : 'союзник')) : ('Сектор: ' + (pl ? pl.name : 'союзник')));
+        }
+        const tw2 = PX.measure(lbl) * ms + (isMe && twr ? 8 * ms : 0), pw2 = tw2 + 8 * ms, ph2 = mLH + 5 * ms;
+        const px2 = clamp(Math.round(p.x - pw2 / 2), 4 * s, W - pw2 - 4 * s), py2 = clamp(Math.round(p.y - ph2 - 3 * ms), 4 * s, H - ph2 - 4 * s);
+        plate(px2, py2, pw2, ph2, { bd: isMe ? COLR.bdHi : sc.hex, bg: COLR.bg2 });
+        if (isMe && twr) {
+          PX.icon(c, 'star', px2 + 4 * ms, py2 + 3 * ms, ms);
+          PX.text(c, lbl, px2 + 11 * ms, py2 + 3 * ms, ms, COLR.amber);
+        } else {
+          PX.text(c, lbl, px2 + pw2 / 2, py2 + 3 * ms, ms, isMe ? COLR.amber : sc.hex, { align: 'c' });
+        }
+      }
+    }
     const [iL, iT, iR, iB] = R.safe, Wr = W - iR, Hb = H - iB, tch = U.touch, mouse = U.inside && !tch && !U.panning;
     const over = (x, y, w, h) => mouse && U.mx >= x && U.mx <= x + w && U.my >= y && U.my <= y + h;
     const stats = [['flame', '' + G.lives, U.hurt > 0 ? COLR.red : COLR.tx], ['coin', '' + Math.floor(U.goldShown), U.deny > 0 ? COLR.red : (U.goldBump > 0 ? '#ffe2a0' : COLR.tx)], ['skull', '' + G.slain, U.slainBump > .5 ? '#ffffff' : COLR.tx]];
@@ -255,13 +356,15 @@ const UI = (() => {
       PX.icon(c, st[0], x, iy, s, st[0] === 'flame' ? .55 + .45 * (G.lives / G.maxLives) : 1); if (st[0] === 'coin') { goldPos.x = x + iw * s / 2; goldPos.y = iy + ih * s / 2; }
       x += iw * s + 2 * s; text(st[1], x, y0 + Math.round((hS - LH) / 2) + s, st[2]); x += Math.max(tw(st[1]), tw('000')) + 6 * s;
     }
-    const wn = 'Wave ' + Math.max(1, waveNumber()), callable = G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4;
+    const wn = 'Волна ' + Math.max(1, waveNumber()), callable = G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4;
     let sub, frac = -1;
-    if (G.phase === 'play') { if (!G.spawning && !G.bossWave && G.nextIn > 0) { sub = callable && (tch || over(U.waveRect ? U.waveRect.x : -1, U.waveRect ? U.waveRect.y : -1, U.waveRect ? U.waveRect.w : 0, U.waveRect ? U.waveRect.h : 0)) ? (tch ? 'Tap to call · +' : 'Call now · +') + Math.round(G.nextIn * 3) : 'Next wave in ' + Math.ceil(G.nextIn); frac = 1 - G.nextIn / 6.5; } else { const n = G.mons.length + G.queue.length; sub = n + ' on the road'; } }
-    else sub = G.phase === 'defeat' ? 'The fire has died' : G.phase === 'clear' ? 'Boss defeated' : 'A new pass awaits';
-    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub), tw('Next wave in 0'), tw('Tap to call · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
-    const you = U.playerActive(), ct = you ? 'You command' : 'AI commander', cs = tch ? (you ? 'Tap for the AI' : 'Tap a pad to play') : (you ? 'Click here for the AI' : 'Click a pad to take over');
-    const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, xc = Wr - cW - 5 * s, g3 = 3 * s;
+    if (G.phase === 'play') { if (!G.spawning && !G.bossWave && G.nextIn > 0) { sub = callable && (tch || over(U.waveRect ? U.waveRect.x : -1, U.waveRect ? U.waveRect.y : -1, U.waveRect ? U.waveRect.w : 0, U.waveRect ? U.waveRect.h : 0)) ? (tch ? 'Вызвать · +' : 'Вызвать · +') + Math.round(G.nextIn * 3) : 'Волна через ' + Math.ceil(G.nextIn); frac = 1 - G.nextIn / 6.5; } else { const n = G.mons.length + G.queue.length; sub = 'Врагов: ' + n; } }
+    else sub = G.phase === 'defeat' ? 'Маяк погас' : G.phase === 'clear' ? 'Босс повержен' : 'Новые земли';
+    const bw = PX.iconSize('banner')[0] * s, wW = Math.max(bw + 3 * s + tw(wn), tw(sub), tw('Волна через 0'), tw('Вызвать · +00')) + pad * 2 + 4 * s, hW = LH * 2 + pad * 2 + s;
+    const you = U.playerActive(), ct = you ? 'Вы у руля' : 'AI-командир', cs = tch ? (you ? 'Нажми для AI' : 'Нажми на площадку') : (you ? 'Передать AI (C)' : 'Кликни площадку');
+    const ic = you ? 'hand' : 'helm', icw = PX.iconSize(ic)[0] * s, cW = Math.max(icw + 3 * s + tw(ct), tw(cs)) + pad * 2 + 2 * s, g3 = 3 * s;
+    const mIcW = PX.iconSize('menu')[0] * s, mW = mIcW + 3 * s + tw('Меню') + pad * 2, xm = Wr - mW - 5 * s;
+    const xc = xm - cW - g3;
     const xw = Math.round(W / 2 - wW / 2);
     let yc = y0, yw = y0;
     if (xc < x0 + wS + g3) yc = y0 + hS + g3;
@@ -277,6 +380,57 @@ const UI = (() => {
     const hotC = over(xc, yc, cW, hW); U.cmdRect = { id: 'cmd', x: xc, y: yc, w: cW, h: hW, hot: hotC, fn: toggleCommand, hud: true }; U.hud.push(U.cmdRect); if (hotC) U.hudHot = true;
     plate(xc, yc, cW, hW, hotC ? { bd: COLR.bdHi, bg: COLR.bg2 } : you ? { bd: COLR.bdHi } : {});
     PX.icon(c, ic, xc + pad, yc + pad - s, s); text(ct, xc + pad + icw + 3 * s, yc + pad, you ? COLR.amber : COLR.tx); text(cs, xc + pad, yc + pad + LH + s, COLR.dim);
+    // Native canvas "Меню" button right next to Commander plate (1:1 exact plate() style!)
+    const hotM = over(xm, y0, mW, hS);
+    U.hud.push({ id: 'menuBtn', x: xm, y: y0, w: mW, h: hS, hot: hotM, fn: () => { if (typeof LOBBY !== 'undefined') LOBBY.show(); }, hud: true });
+    if (hotM) U.hudHot = true;
+    plate(xm, y0, mW, hS, hotM ? { bd: COLR.bdHi, bg: COLR.bg2, hi: 'rgba(232,176,74,0.18)' } : {});
+    PX.icon(c, 'menu', xm + pad, y0 + Math.round((hS - PX.iconSize('menu')[1] * s) / 2), s);
+    text('Меню', xm + pad + mIcW + 3 * s, y0 + Math.round((hS - LH) / 2) + s, hotM ? COLR.amber : COLR.tx);
+    // Compact native canvas Co-op Team Strip tucked cleanly under top-left stats plate
+    if (G.mode === 'coop' && G.players && G.players.length && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
+      const ps = Math.max(2, s - 1), pLH = PX.LINE * ps, avSz = 10 * ps, rowH = avSz + 4 * ps, pPad = 3 * ps;
+      let py = y0 + hS + g3;
+      const myS = G.mySlot || 0;
+      for (let i = 0; i < G.players.length; i++) {
+        const pl = G.players[i];
+        if (pl.type === 'closed') continue;
+        const sc = SLOT_COLORS[i] || SLOT_COLORS[0], isMe = i === myS;
+        const nm = pl.name + (isMe ? '' : pl.type === 'bot' ? ' [Б]' : '');
+        const gTxt = '' + Math.floor(pl.gold);
+        const rw = pPad * 2 + avSz + 3 * ps + PX.measure(nm) * ps + 4 * ps + PX.iconSize('coin')[0] * ps + 2 * ps + Math.max(PX.measure(gTxt), PX.measure('000')) * ps;
+        plate(x0, py, rw, rowH, { bd: isMe ? COLR.bdHi : sc.hex, bg: COLR.bg });
+        const im = AV_IMGS[pl.avatar];
+        c.fillStyle = COLR.dark; c.fillRect(x0 + pPad - ps, py + 2 * ps - ps, avSz + 2 * ps, avSz + 2 * ps);
+        if (im && im.complete && im.naturalWidth > 0) { c.imageSmoothingEnabled = false; c.drawImage(im, x0 + pPad, py + 2 * ps, avSz, avSz); }
+        let rx = x0 + pPad + avSz + 3 * ps;
+        const ty2 = py + Math.round((rowH - pLH) / 2) + Math.round(ps * .5);
+        PX.text(c, nm, rx, ty2, ps, isMe ? COLR.amber : sc.hex);
+        rx += PX.measure(nm) * ps + 4 * ps;
+        PX.icon(c, 'coin', rx, py + Math.round((rowH - PX.iconSize('coin')[1] * ps) / 2), ps);
+        rx += PX.iconSize('coin')[0] * ps + 2 * ps;
+        PX.text(c, gTxt, rx, ty2, ps, COLR.tx);
+        py += rowH + 2 * ps;
+      }
+    }
+    // Sleek compact native Crisis Omen / Event pill right under the Wave plate (expands desc on hover!)
+    const curEv = (typeof EV !== 'undefined') && (EV.active || EV.omen);
+    if (curEv && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
+      const isAct = !!EV.active, es = Math.max(2, s - 1), eLH = PX.LINE * es, ePad = 4 * es;
+      const eHead = (isAct ? 'Бедствие: ' : 'Знамение (5 волна): ') + curEv.name;
+      const eW = PX.measure(eHead) * es + ePad * 2 + PX.iconSize('skull')[0] * es + 3 * es, eH = eLH + ePad * 2 - es;
+      const ex = Math.round(W / 2 - eW / 2), ey = yw + hW + g3;
+      const hotE = over(ex, ey, eW, eH);
+      plate(ex, ey, eW, eH, { bd: isAct ? COLR.ember : '#8a6a3a', bg: hotE ? COLR.bg2 : COLR.bg });
+      PX.icon(c, 'skull', ex + ePad, ey + Math.round((eH - PX.iconSize('skull')[1] * es) / 2), es);
+      PX.text(c, eHead, ex + ePad + PX.iconSize('skull')[0] * es + 3 * es, ey + ePad, es, isAct ? COLR.ember : COLR.amber);
+      if (hotE) {
+        const dw = PX.measure(curEv.desc) * es + ePad * 2, dh = eLH + ePad * 2 - es;
+        const dx = clamp(Math.round(W / 2 - dw / 2), 4 * s, W - dw - 4 * s), dy = ey + eH + 2 * es;
+        plate(dx, dy, dw, dh, { bd: isAct ? COLR.ember : COLR.bdHi, bg: COLR.bg2 });
+        PX.text(c, curEv.desc, dx + dw / 2, dy + ePad, es, COLR.tx, { align: 'c' });
+      }
+    }
     const dpr = R.dpr || 1, hB = LH + pad * 2 - s, zb = tch ? Math.max(22 * s, Math.round(40 * dpr)) : hB, yB = Hb - zb - 5 * s; let tipB = null;
     const sq = (id, x, w, fn, tip, icon, on) => {
       const r = { id, x, y: yB, w, h: zb, fn, hud: true }, hot = over(x, yB, w, zb), down = U.press === id, dy = down ? s : 0; U.hud.push(r); if (hot) { U.hudHot = true; tipB = { x: x + w / 2, tip }; }
@@ -288,34 +442,35 @@ const UI = (() => {
     const corners = (x, y) => { const u = Math.round(zb / 9), q = Math.round(zb / 5), f = isFull(); c.fillStyle = COLR.tx; for (const [ax, ay] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const cx = x + (ax ? zb - q - u : q), cy = y + (ay ? zb - q - u : q), ix = f ? (ax ? -1 : 1) : (ax ? 1 : -1), iy = f ? (ay ? -1 : 1) : (ay ? 1 : -1); c.fillRect(cx, cy, u, u); c.fillRect(cx - ix * u, cy, u, u); c.fillRect(cx, cy - iy * u, u, u); } };
     const play = G.phase === 'play' || G.phase === 'defeat', nR = (fullscreenOK() && tch ? 3 : 2), rightW = nR * zb + (nR - 1) * g3;
     let xl = 5 * s + iL;
-    sq('pause', xl, zb, togglePause, G.paused ? 'Resume (P)' : 'Pause (P)', bars, G.paused); xl += zb + g3;
-    sq('speed', xl, zb, cycleSpeed, 'Speed (Tab)', label(G.speed + 'x', G.speed > 1 ? COLR.amber : COLR.tx), G.speed > 1); xl += zb + g3;
-    { const on = AU.ready && !AU.muted, icn = on ? 'sound' : 'mute', k = Math.max(s, Math.floor(zb / 14)), [iw2, ih2] = PX.iconSize(icn), lbl = tch ? 'Tap for sound' : 'Click for sound', wl = iw2 * s + 3 * s + tw(lbl) + pad * 2;
+    sq('pause', xl, zb, togglePause, G.paused ? 'Продолжить (P)' : 'Пауза (P)', bars, G.paused); xl += zb + g3;
+    sq('speed', xl, zb, cycleSpeed, 'Скорость (Tab)', label(G.speed + 'x', G.speed > 1 ? COLR.amber : COLR.tx), G.speed > 1); xl += zb + g3;
+    { const on = AU.ready && !AU.muted, icn = on ? 'sound' : 'mute', k = Math.max(s, Math.floor(zb / 14)), [iw2, ih2] = PX.iconSize(icn), lbl = tch ? 'Вкл. звук' : 'Звук', wl = iw2 * s + 3 * s + tw(lbl) + pad * 2;
       const wide = !AU.ready && xl + wl + g3 + rightW + 5 * s + iR <= W;
-      U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Sound is off (M)' : 'Sound is on (M)') : 'Sound', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
+      U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Звук выкл (M)' : 'Звук вкл (M)') : 'Вкл. звук', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
       xl += (wide ? wl : zb) + g3; }
+    sq('music', xl, zb, () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); if (!AU.musicMuted) AU.setMusicMode('battle'); }, AU.musicMuted ? 'Музыка выкл' : 'Музыка вкл', label(AU.musicMuted ? 'M-' : 'M+', AU.musicMuted ? COLR.dim : COLR.amber), !AU.musicMuted); xl += zb + g3;
     let xr = Wr - 5 * s - zb; const cur = camZoomNow();
-    if (nR === 3) { sq('full', xr, zb, toggleFull, 'Full screen', corners, false); xr -= zb + g3; }
-    sq('zin', xr, zb, () => camZoomBy(1.5), 'Zoom in (+)', glyph('+', cur < 2.99 ? COLR.tx : '#5a5448'), false); xr -= zb + g3;
-    sq('zout', xr, zb, () => camZoomBy(1 / 1.5), 'Zoom out (-)', glyph('-', cur > camZoomMin() + .01 ? COLR.tx : '#5a5448'), false);
+    if (nR === 3) { sq('full', xr, zb, toggleFull, 'Полный экран', corners, false); xr -= zb + g3; }
+    sq('zin', xr, zb, () => camZoomBy(1.5), 'Приблизить (+)', glyph('+', cur < 2.99 ? COLR.tx : '#5a5448'), false); xr -= zb + g3;
+    sq('zout', xr, zb, () => camZoomBy(1 / 1.5), 'Отдалить (-)', glyph('-', cur > camZoomMin() + .01 ? COLR.tx : '#5a5448'), false);
     let yUp = yB - g3;
     if (CAM.man && play) {
-      const lbl = 'Follow the fight', w = tw(lbl) + pad * 2, fits = xr - g3 - w >= xl, xf2 = fits ? xr - g3 - w : Wr - w - 5 * s, yf = fits ? yB + Math.round((zb - hB) / 2) : yB - g3 - hB, hotF = over(xf2, yf, w, hB);
+      const lbl = 'Автокамера', w = tw(lbl) + pad * 2, fits = xr - g3 - w >= xl, xf2 = fits ? xr - g3 - w : Wr - w - 5 * s, yf = fits ? yB + Math.round((zb - hB) / 2) : yB - g3 - hB, hotF = over(xf2, yf, w, hB);
       plate(xf2, yf, w, hB, hotF ? { bd: COLR.bdHi, bg: COLR.bg2 } : { bd: '#8a6a3a' }); text(lbl, xf2 + pad, yf + pad - s, COLR.tx);
       U.followRect = { id: 'follow', x: xf2, y: yf, w, h: hB, hot: hotF, fn: () => { camReset(); sfx('uiClick', CAM.x, CAM.z, .6); }, hud: true }; U.hud.push(U.followRect); if (hotF) U.hudHot = true; if (!fits) yUp = yf - g3;
     } else U.followRect = null;
     if (tipB && !tch) { const w = tw(tipB.tip) + pad * 2, x = clamp(Math.round(tipB.x - w / 2), 4 * s + iL, Wr - w - 4 * s); plate(x, yB - g3 - hB, w, hB, { bd: COLR.bdHi }); text(tipB.tip, x + pad, yB - g3 - hB + pad - s, COLR.tx); yUp = Math.min(yUp, yB - g3 - hB - g3); }
     const wrap = (str, maxW) => { const out = []; let cur2 = ''; for (const wd of str.split(' ')) { const t = cur2 ? cur2 + ' ' + wd : wd; if (cur2 && tw(t) > maxW) { out.push(cur2); cur2 = wd; } else cur2 = t; } if (cur2) out.push(cur2); return out; };
     const boxW = Wr - iL - 10 * s;
-    if (G.paused) { const k = s + 1, t1 = 'Paused', w = PX.measure(t1) * k + pad * 4, h = PX.LINE * k + pad * 2; plate(Math.round(W / 2 - w / 2), yUp - h, w, h, { bd: COLR.bdHi }); PX.text(c, t1, W / 2, yUp - h + pad, k, COLR.amber, { align: 'c' }); yUp -= h + g3; }
+    if (G.paused) { const k = s + 1, t1 = 'Пауза', w = PX.measure(t1) * k + pad * 4, h = PX.LINE * k + pad * 2; plate(Math.round(W / 2 - w / 2), yUp - h, w, h, { bd: COLR.bdHi }); PX.text(c, t1, W / 2, yUp - h + pad, k, COLR.amber, { align: 'c' }); yUp -= h + g3; }
     if (U.tip && !U.menu) {
-      const d = MON[U.tip.type], a = sat(Math.min(U.tip.t * 4, (5.2 - U.tip.t) * 2)), head = (d.boss ? 'Boss: ' : 'New: ') + d.name, lines = wrap(d.tip, Math.min(boxW - pad * 2, 46 * 6 * s));
+      const d = MON[U.tip.type], a = sat(Math.min(U.tip.t * 4, (5.2 - U.tip.t) * 2)), head = (d.boss ? 'Босс: ' : 'Новый враг: ') + d.name, lines = wrap(d.tip, Math.min(boxW - pad * 2, 46 * 6 * s));
       let w = tw(head); for (const l of lines) w = Math.max(w, tw(l)); w += pad * 2; const h = LH * (lines.length + 1) + pad * 2 - s, x = Math.round((iL + Wr - w) / 2), y = yUp - h;
       c.globalAlpha = a; plate(x, y, w, h, { bd: d.boss ? COLR.ember : '#8a6a3a' }); text(head, x + w / 2, y + pad - s, COLR.amber, { align: 'c' }); lines.forEach((l, k) => text(l, x + w / 2, y + pad - s + (k + 1) * LH, COLR.tx, { align: 'c' })); c.globalAlpha = 1; yUp = y - g3;
     } else {
       const first = U.titleT < 16, a = tch ? sat(Math.min(U.titleT - 7.2, first ? 1 : 3 - U.moved, U.manual && !first ? 0 : 1, 62 - U.titleT)) : sat(Math.min(U.titleT - 7.2, 3 - Math.min(U.moved, U.idle > 20 ? U.moved : 0) + (U.titleT < 18 ? 8 : 0)));
       if (a > .02 && !U.menu && !G.paused) {
-        const parts = tch ? ['Tap a pad to build', 'Drag to look around', 'Pinch or double-tap to zoom'] : ['Click a pad to build', '1-4 pick a tower', 'Space calls the next wave', 'Wheel zooms, drag moves the view'];
+        const parts = tch ? ['Тап по площадке — постройка', 'Свайп — обзор', 'Щипок — зум'] : ['Клик по площадке — постройка', '1-4 выбор башни', 'Пробел — вызвать волну', 'Колесо — зум'];
         let lines = [parts.join(' · ')]; if (tw(lines[0]) + pad * 2 > boxW) { lines = parts.length > 3 ? [parts.slice(0, 2).join(' · '), parts.slice(2).join(' · ')] : parts; if (lines.some(l => tw(l) + pad * 2 > boxW)) lines = parts; }
         let w = 0; for (const l of lines) w = Math.max(w, tw(l)); w += pad * 2; const h = LH * lines.length + pad * 2 - s, hx = Math.round((iL + Wr - w) / 2), hy = yUp - h;
         if (w <= boxW) { c.globalAlpha = a; plate(hx, hy, w, h); lines.forEach((l, k) => text(l, hx + w / 2, hy + pad - s + k * LH, COLR.dim, { align: 'c' })); c.globalAlpha = 1; }
@@ -343,54 +498,88 @@ const UI = (() => {
       const place = (wP, hP) => { const below = p.y - hP - 7 * s < y0 + topH + 2 * s && p.y + 26 * s + hP < Hb - 4 * s; return [clamp(Math.round(p.x - wP / 2), 4 * s + iL, Wr - wP - 4 * s), below ? Math.round(p.y + 26 * s) : clamp(Math.round(p.y - hP - 7 * s), Math.min(y0 + topH + 4 * s, Hb - hP - 4 * s), Hb - hP - 4 * s)]; };
       c.globalAlpha = a;
       if (!m.tower) {
+        const myS = G.mySlot || 0, allowed = canPlayerBuildPad(m.pad, myS);
         const bwid = 31 * s, bh = 35 * s, gapb = 3 * s, rowW = 4 * bwid + 3 * gapb;
         let lit = null; const fk = U.gp.active ? TOWER_KINDS[m.focus % 4] : null;
-        const lines = k => k ? [TOWER[k].name].concat(TOWER[k].desc) : tch ? ['Choose a tower', 'Tap one to see what it does,', 'then tap it again to build.'] : ['Choose a tower', 'Hover or press 1 to 4', 'to see what each does.'];
-        let textW = tw('Tap again to build'); for (const k of [null].concat(TOWER_KINDS)) for (const l of lines(k)) textW = Math.max(textW, tw(l));
+        const tDef = k => getTowerDefForSlot(k, myS);
+        const lines = k => k ? [tDef(k).name].concat(tDef(k).desc) : (!allowed ? ['Чужой сектор', 'Этой веткой владеет союзник.', 'Стройте у себя или у Цитадели.'] : (tch ? ['Выберите башню', 'Нажмите для описания,', 'затем ещё раз для постройки.'] : ['Выберите башню', 'Наведите или нажмите 1–4,', 'чтобы увидеть свойства.']));
+        let textW = tw('Нажмите ещё раз для постройки'); for (const k of [null].concat(TOWER_KINDS)) for (const l of lines(k)) textW = Math.max(textW, tw(l));
         const wP = Math.max(rowW, textW) + mp * 2, hP = mp * 2 + LH + 3 * s + bh + 4 * s + LH * 3 + 2 * s + (tch ? LH + s : 0), [px, py] = place(wP, hP);
         U.menuRect = { x: px, y: py, w: wP, h: hP };
-        plate(px, py, wP, hP); text('Build here', px + mp, py + mp - s, COLR.amber);
+        const hdr = !allowed
+          ? ('Чужой слот · ' + (G.players[m.pad.owner] ? G.players[m.pad.owner].name : ('Сектор ' + (m.pad.owner + 1))))
+          : (m.pad.sharedZone ? 'Ваш слот на общей дороге' : ('Ваш сектор · ' + getFactionForSlot(myS).name));
+        plate(px, py, wP, hP); text(hdr, px + mp, py + mp - s, allowed ? COLR.amber : COLR.red);
         const bx0 = px + Math.round((wP - rowW) / 2), by = py + mp + LH + 3 * s;
         TOWER_KINDS.forEach((kind, i) => {
-          const d = TOWER[kind], can = G.gold >= d.cost[0], bx = bx0 + i * (bwid + gapb);
-          const r = button(bx, by, bwid, bh, 'b' + kind, can, () => { if (U.touch && m.sel !== kind) { m.sel = kind; sfx('uiHover', m.pad.x, m.pad.z, .8); } else doBuild(m.pad, kind); }, kind, m.sel === kind);
+          const d = tDef(kind), cost0 = getTowerCostForSlot(kind, 0, myS), can = allowed && G.gold >= cost0, bx = bx0 + i * (bwid + gapb);
+          const r = button(bx, by, bwid, bh, 'b' + kind, can, () => { if (!allowed) { deny(); return; } if (U.touch && m.sel !== kind) { m.sel = kind; sfx('uiHover', m.pad.x, m.pad.z, .8); } else doBuild(m.pad, kind); }, kind, m.sel === kind);
           const [iw, ih] = PX.iconSize(d.icon); PX.icon(c, d.icon, bx + Math.round((bwid - iw * s) / 2), by + 6 * s + r.dy, s, can ? 1 : .45);
           if (!tch) text('' + (i + 1), bx + 3 * s, by + 2 * s + r.dy, COLR.dim);
-          const cw2 = 8 * s + 2 * s + tw('' + d.cost[0]), cx0 = bx + Math.round((bwid - cw2) / 2);
-          PX.icon(c, 'coin', cx0, by + bh - LH - 3 * s + r.dy, s, can ? 1 : .5); text('' + d.cost[0], cx0 + 10 * s, by + bh - LH - 3 * s + r.dy, can ? COLR.amber : COLR.red);
+          const cw2 = 8 * s + 2 * s + tw('' + cost0), cx0 = bx + Math.round((bwid - cw2) / 2);
+          PX.icon(c, 'coin', cx0, by + bh - LH - 3 * s + r.dy, s, can ? 1 : .5); text('' + cost0, cx0 + 10 * s, by + bh - LH - 3 * s + r.dy, can ? COLR.amber : COLR.red);
           if (r.lit) lit = kind;
         });
         const ls = lines(lit || fk), ty = by + bh + 4 * s;
         text(ls[0], px + mp, ty, lit || fk ? COLR.tx : COLR.dim); text(ls[1], px + mp, ty + LH + s, COLR.dim); if (ls[2]) text(ls[2], px + mp, ty + LH * 2 + s, COLR.dim);
-        if (tch && m.sel) { const can = G.gold >= TOWER[m.sel].cost[0]; text(can ? 'Tap again to build' : 'Not enough gold yet', px + mp, ty + LH * 3 + 2 * s, can ? COLR.amber : COLR.red); }
+        if (tch && m.sel) { const c0 = getTowerCostForSlot(m.sel, 0, myS), can = allowed && G.gold >= c0; text(can ? 'Нажмите ещё раз для постройки' : 'Недостаточно золота', px + mp, ty + LH * 3 + 2 * s, can ? COLR.amber : COLR.red); }
       } else {
-        const t = m.tower, d = t.def, maxed = t.lvl >= 2, upc = maxed ? 0 : d.cost[t.lvl + 1], can = !maxed && G.gold >= upc && t.state === 'active', refund = Math.round(t.spent * .6), L1 = t.lvl + 1;
-        const ul = maxed ? 'Max level' : 'Upgrade ' + upc, sl = m.sellArm ? 'Confirm +' + refund : 'Sell +' + refund, iw9 = 9 * s, bw3 = Math.max(tw(ul), tw(sl), tw('Confirm +' + refund)) + iw9 + 11 * s, bh = (tch ? 24 : 15) * s, by0 = Math.round((bh - LH) / 2);
-        const st = t.kind === 'guard' ? d.n[t.lvl] + ' footmen · ' + d.hp[t.lvl] + ' health' : 'Range ' + d.range[t.lvl].toFixed(1) + ' · Damage ' + d.dmg[t.lvl];
-        const nx = maxed ? t.kills + ' kills' : (t.kind === 'guard' ? 'Next: ' + d.n[L1] + ' footmen · ' + d.hp[L1] + ' health' : 'Next: range ' + d.range[L1].toFixed(1) + ' · damage ' + d.dmg[L1]);
+        const t = m.tower, d = t.def, myS = G.mySlot || 0, isMine = G.mode !== 'coop' || t.owner === myS;
+        const maxed = t.lvl >= 2, upc = maxed ? 0 : getTowerCostForSlot(t.kind, t.lvl + 1, t.owner), can = isMine && !maxed && G.gold >= upc && t.state === 'active', refund = Math.round(t.spent * .6), L1 = t.lvl + 1;
+        const tOwner = G.players[t.owner];
+        const ul = !isMine ? ('Башня: ' + (tOwner ? tOwner.name.split(' ')[0] : 'союзник')) : (maxed ? 'Макс. уровень' : 'Улучшить ' + upc), sl = m.sellArm ? 'Точно +' + refund : 'Продать +' + refund, iw9 = 9 * s, bw3 = Math.max(tw(ul), tw(sl), tw('Точно +' + refund)) + iw9 + 11 * s, bh = (tch ? 24 : 15) * s, by0 = Math.round((bh - LH) / 2);
+        const st = t.starved ? 'ГОЛОД: башня не работает!' : (t.kind === 'guard' ? d.n[t.lvl] + ' воинов · ' + Math.round(d.hp[t.lvl] * (t.fac ? t.fac.guardHpMul : 1)) + ' ХП' : 'Дальн. ' + t.range.toFixed(1) + ' · Урон ' + Math.round(d.dmg[t.lvl] * getFactionDmgMul(t.owner)));
+        const nx = maxed ? 'Убито врагов: ' + t.kills : (t.kind === 'guard' ? 'Далее: ' + d.n[L1] + ' воин. · ' + Math.round(d.hp[L1] * (t.fac ? t.fac.guardHpMul : 1)) + ' ХП' : 'Далее: дальн. ' + (d.range[L1] * getFactionRangeMul()).toFixed(1) + ' · урон ' + Math.round(d.dmg[L1] * getFactionDmgMul(t.owner)));
         const wP = Math.max(bw3 * 2 + 3 * s, tw(d.name) + 26 * s, tw(st), tw(nx)) + mp * 2, hP = mp * 2 + LH * 3 + 6 * s + bh, [px, py] = place(wP, hP);
         U.menuRect = { x: px, y: py, w: wP, h: hP };
-        plate(px, py, wP, hP); text(d.name, px + mp, py + mp - s, COLR.amber);
+        plate(px, py, wP, hP); text(d.name, px + mp, py + mp - s, t.starved ? COLR.red : COLR.amber);
         for (let i = 0; i < 3; i++) PX.icon(c, i <= t.lvl ? 'star' : 'starEmpty', px + wP - mp - (3 - i) * 6 * s, py + mp, s);
-        text(st, px + mp, py + mp + LH + s, COLR.tx); text(nx, px + mp, py + mp + LH * 2 + 2 * s, maxed ? COLR.dim : COLR.ok);
+        text(st, px + mp, py + mp + LH + s, t.starved ? COLR.ember : COLR.tx); text(nx, px + mp, py + mp + LH * 2 + 2 * s, maxed ? COLR.dim : COLR.ok);
         const by = py + mp + LH * 3 + 6 * s, bwf = Math.floor((wP - mp * 2 - 3 * s) / 2);
         let r = button(px + mp, by, bwf, bh, 'up', can, () => doUpgrade(t), null, false);
-        PX.icon(c, 'upgrade', px + mp + 4 * s, by + by0 + r.dy, s, can ? 1 : .4); text(ul, px + mp + 4 * s + iw9 + 3 * s, by + by0 + r.dy, can ? COLR.tx : (maxed ? COLR.dim : COLR.red));
-        r = button(px + mp + bwf + 3 * s, by, bwf, bh, 'sell', true, () => { if (!m.sellArm) { m.sellArm = true; sfx('uiHover', t.x, t.z, .8); } else { buzz(16); doSell(t); } }, null, m.sellArm);
-        PX.icon(c, 'sell', px + mp + bwf + 7 * s, by + by0 + r.dy, s); text(sl, px + mp + bwf + 7 * s + iw9 + 3 * s, by + by0 + r.dy, m.sellArm ? COLR.ember : COLR.tx);
+        PX.icon(c, 'upgrade', px + mp + 4 * s, by + by0 + r.dy, s, can ? 1 : .4); text(ul, px + mp + 4 * s + iw9 + 3 * s, by + by0 + r.dy, can ? COLR.tx : (maxed || !isMine ? COLR.dim : COLR.red));
+        r = button(px + mp + bwf + 3 * s, by, bwf, bh, 'sell', isMine, () => { if (!isMine) { deny(); return; } if (!m.sellArm) { m.sellArm = true; sfx('uiHover', t.x, t.z, .8); } else { buzz(16); doSell(t); } }, null, m.sellArm);
+        PX.icon(c, 'sell', px + mp + bwf + 7 * s, by + by0 + r.dy, s, isMine ? 1 : .4); text(sl, px + mp + bwf + 7 * s + iw9 + 3 * s, by + by0 + r.dy, !isMine ? COLR.dim : (m.sellArm ? COLR.ember : COLR.tx));
       }
       c.globalAlpha = 1;
     }
     if (hot !== U.hotBtn && hot) sfx('uiHover', CAM.x, CAM.z, .5);
     U.hotBtn = hot;
-    if (U.armed && mouse && G.phase === 'play') { const l = TOWER[U.armed].name + ': click a pad', w = tw(l) + pad * 2; const xx = clamp(U.mx + 10 * s, 2 * s, W - w - 2 * s), yy = clamp(U.my + 10 * s, 2 * s, H - LH - pad * 2); plate(xx, yy, w, LH + pad * 2 - s, { bd: COLR.bdHi }); text(l, xx + pad, yy + pad - s, COLR.tx); }
-    if (U.titleT < 7 && !U.menu) {
+    if (U.armed && mouse && G.phase === 'play') { const l = getTowerDefForSlot(U.armed, G.mySlot || 0).name + ': кликните площадку', w = tw(l) + pad * 2; const xx = clamp(U.mx + 10 * s, 2 * s, W - w - 2 * s), yy = clamp(U.my + 10 * s, 2 * s, H - LH - pad * 2); plate(xx, yy, w, LH + pad * 2 - s, { bd: COLR.bdHi }); text(l, xx + pad, yy + pad - s, COLR.tx); }
+    if (U.titleT < 7 && !U.menu && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
       const a = sat(Math.min((U.titleT - .4) * 1.5, (6.6 - U.titleT) * 1.2));
       if (a > 0) {
-        const sc = s * 2, t1 = 'Cinderwatch', full = G.B.bio.name + ' · The commander plays until you take over.', t2 = tw(full) + pad * 4 > Wr - iL - 6 * s ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full]; if (G.best > 5) t2.push('Best run: wave ' + G.best);
+        const sc = s * 2, t1 = 'ASHENWARD', full = G.B.bio.name + ' · Командир держит оборону, пока вы не примете власть.', t2 = tw(full) + pad * 4 > Wr - iL - 6 * s ? [G.B.bio.name, 'Кликните площадку,', 'чтобы принять командование.'] : [full]; if (G.best > 5) t2.push('Рекорд: волна ' + G.best);
         let w = PX.measure(t1) * sc; for (const l of t2) w = Math.max(w, tw(l)); w += pad * 4; const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s, yy = Hb - h - 12 * s - zb;
         c.globalAlpha = a; plate(Math.round(W / 2 - w / 2), yy, w, h); PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' }); t2.forEach((l, k) => text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, { align: 'c' })); c.globalAlpha = 1;
       }
+    }
+    if (G.phase === 'defeat' && G.phaseT > 1.4 && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
+      const dA = sat((G.phaseT - 1.4) * 1.8), scT = s + 1, titleD = 'ЦИТАДЕЛЬ ПАЛА';
+      const subD = 'Волна ' + waveNumber() + ' · Убито врагов: ' + G.slain + (G.best > 1 ? (' · Рекорд: ' + G.best) : '');
+      const b1 = 'Начать заново', b2 = 'В главное меню';
+      const bwD = Math.max(tw(b1), tw(b2)) + pad * 4, bhD = LH + pad * 2;
+      const wD = Math.max(PX.measure(titleD) * scT, tw(subD), bwD * 2 + 4 * s) + pad * 4;
+      const hD = PX.LINE * scT + LH + bhD + pad * 5;
+      const xD = Math.round(W / 2 - wD / 2), yD = Math.round(H / 2 - hD / 2);
+      c.globalAlpha = dA;
+      plate(xD, yD, wD, hD, { bd: COLR.red, bg: 'rgba(9,11,17,0.94)', hi: 'rgba(229,85,60,0.22)' });
+      PX.text(c, titleD, W / 2, yD + pad * 1.4, scT, '#ffb4a0', { align: 'c', shadow: COLR.dark });
+      text(subD, W / 2, yD + pad * 2 + PX.LINE * scT, COLR.dim, { align: 'c' });
+      const byD = yD + hD - pad * 1.5 - bhD, bx1 = Math.round(W / 2 - bwD - 2 * s), bx2 = Math.round(W / 2 + 2 * s);
+      const h1 = over(bx1, byD, bwD, bhD), h2 = over(bx2, byD, bwD, bhD);
+      U.hud.push({ id: 'retry', x: bx1, y: byD, w: bwD, h: bhD, hot: h1, fn: () => {
+        if (G.mode === 'coop' && NET.room) startGameMode({ mode: 'coop', room: NET.room, mySlot: G.mySlot });
+        else startGameMode({ mode: 'solo', faction: G.soloFaction, biome: BIOME.start });
+      }, hud: true });
+      U.hud.push({ id: 'toMenu', x: bx2, y: byD, w: bwD, h: bhD, hot: h2, fn: () => { if (typeof LOBBY !== 'undefined') LOBBY.show(); }, hud: true });
+      if (h1 || h2) U.hudHot = true;
+      const tByD = byD + Math.round((bhD - LH) / 2) + Math.round(s * .5);
+      plate(bx1, byD, bwD, bhD, h1 ? { bd: COLR.bdHi, bg: COLR.bg2, hi: 'rgba(232,176,74,0.18)' } : { bd: '#8a6a3a', bg: 'rgba(16,18,27,0.96)' });
+      text(b1, bx1 + bwD / 2, tByD, h1 ? COLR.amber : COLR.tx, { align: 'c' });
+      plate(bx2, byD, bwD, bhD, h2 ? { bd: COLR.bdHi, bg: COLR.bg2, hi: 'rgba(232,176,74,0.18)' } : { bd: COLR.bd, bg: 'rgba(16,18,27,0.96)' });
+      text(b2, bx2 + bwD / 2, tByD, h2 ? COLR.amber : COLR.tx, { align: 'c' });
+      c.globalAlpha = 1;
     }
     if (HASH.fps) { text(R.fpsText || '', 6 * s + iL, Hb - 30 * s, COLR.ok, { outline: COLR.dark }); }
   }

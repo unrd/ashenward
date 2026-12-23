@@ -20,21 +20,30 @@ function waveMenu(k, level) {
   return menu;
 }
 function bossType() { const b = G.B.bio.boss; return b[Math.floor(G.level / BIOMES.length) % b.length]; }
+function activeLaneIds() {
+  if (!G.B || !G.B.lanes) return [0];
+  const ids = [];
+  for (const l of G.B.lanes) if (l.active) ids.push(l.id);
+  return ids.length ? ids : [0];
+}
 function buildWave(k, level) {
   const q = [], boss = k === 5, lv = 1 + .25 * level;
-  let budget = (34 + 25 * (k - 1)) * lv * G.press * (boss ? .7 : 1), heavy = 0, air = budget * .42;
-  const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press);
+  const lanes = activeLaneIds(), nAct = lanes.length;
+  const coopMul = G.mode === 'coop' ? (1 + (nAct - 1) * 0.62) : 1;
+  let budget = (34 + 25 * (k - 1)) * lv * G.press * coopMul * (boss ? .72 : 1), heavy = 0, air = budget * .42;
+  const hpMul = (1 + .13 * (k - 1)) * (1 + .27 * level) * (.85 + .15 * G.press) * (G.mode === 'coop' ? (1 + (nAct - 1) * 0.14) : 1);
   const menu = waveMenu(k, level), tot = menu.reduce((a, b) => a + b[1], 0);
-  let t = .6;
-  if (boss) q.push({ t: 2.2, type: bossType(), hpMul: (1 + .4 * level) * Math.pow(G.press, .4) });
+  let t = .6, laneCursor = 0;
+  if (boss) q.push({ t: 2.2, type: bossType(), laneIdx: lanes[level % nAct], hpMul: (1 + .4 * level) * Math.pow(G.press, .4) * (G.mode === 'coop' ? (1 + (nAct - 1) * 0.35) : 1) });
   while (budget > 0) {
     let r = rnd() * tot, type = 'skel'; for (const [ty, w] of menu) { r -= w; if (r <= 0) { type = ty; break; } }
     let R = ROSTER[type];
     if (R[0] > budget + 5 || (R[0] >= 30 && heavy >= 1 + (level >> 1)) || (MON[type].fly && air <= 0)) { type = 'skel'; R = ROSTER.skel; }
     if (R[0] >= 30) heavy++;
+    const li = lanes[(laneCursor++) % nAct];
     const n = Math.floor(rr(R[1], R[2] + .999)), gap = R[3];
-    for (let i = 0; i < n && budget > 0; i++) { q.push({ t, type, hpMul }); t += gap * rr(.8, 1.25); budget -= R[0]; if (MON[type].fly) air -= R[0]; }
-    t += rr(1.1, 2.3) * (boss ? 1.5 : 1);
+    for (let i = 0; i < n && budget > 0; i++) { q.push({ t, type, laneIdx: li, hpMul }); t += gap * rr(.8, 1.25); budget -= R[0]; if (MON[type].fly) air -= R[0]; }
+    t += rr(1.1, 2.3) * (boss ? 1.5 : 1) / (G.mode === 'coop' ? Math.sqrt(nAct) : 1);
   }
   q.sort((a, b) => a.t - b.t);
   return q;
@@ -42,14 +51,35 @@ function buildWave(k, level) {
 function startWave() {
   G.k = G.k % 5 + 1; G.queue = buildWave(G.k, G.level); if (waveNumber() > G.best) { G.best = waveNumber(); try { localStorage.setItem('cinderwatch.best', '' + G.best); } catch (e) {} } G.waveT = 0; G.spawning = true; G.bossWave = G.k === 5; G.waveKills = 0; G.waveLeaks = 0; G.bossDown = false; G.trickle = 6; G.trickleN = 0;
   sfx(G.bossWave ? 'hornBoss' : 'horn', G.B.cave.x, G.B.cave.z, 1.1);
-  UI.banner(G.bossWave ? 'Wave ' + waveNumber() + ' · ' + MON[bossType()].name : 'Wave ' + waveNumber(), G.bossWave ? 3.6 : 2.2, G.bossWave);
+  if (G.k === 4) EV.prepareOmen(G.level, G.matchSeed || G.boardSeed);
+  if (G.bossWave) {
+    EV.activate(G.level, G.matchSeed || G.boardSeed);
+    const evTitle = EV.active ? ' · ' + EV.active.name : '';
+    UI.banner('Волна ' + waveNumber() + ' · ' + MON[bossType()].name + evTitle, 4.0, true);
+  } else {
+    UI.banner('Волна ' + waveNumber(), 2.2, false);
+  }
 }
 function endWave() {
   const l = G.waveLeaks;
   if (l === 0) G.press *= 1.17; else if (l >= 6) G.press *= .8; else if (l >= 3) G.press *= .9;
   if (G.lives <= 6) G.press *= .9;
   G.press = clamp(G.press, .6, 2.2);
-  G.gold += 24 + 9 * G.k + 10 * G.level;
+  G.totalWaves = (G.totalWaves || 0) + 1;
+  const baseGold = 24 + 9 * G.k + 10 * G.level;
+  if (G.mode === 'coop' && G.players.length) {
+    for (const p of G.players) {
+      if (p.type === 'closed') continue;
+      const f = getFaction(p.faction);
+      p.gold += baseGold + (f.waveGoldBonus || 0);
+    }
+    if (G.players[G.mySlot || 0]) G.gold = G.players[G.mySlot || 0].gold;
+  } else {
+    const f = getFaction(G.soloFaction || 'ash');
+    G.gold += baseGold + (f.waveGoldBonus || 0);
+    if (G.players[0]) G.players[0].gold = G.gold;
+  }
+  if (typeof LOBBY !== 'undefined' && LOBBY.syncHud) LOBBY.syncHud();
 }
 function updateWaves(dt) {
   if (G.phase !== 'play') return;
@@ -57,14 +87,14 @@ function updateWaves(dt) {
   if (G.spawning) {
     G.waveT += dt;
     while (G.queue.length && G.queue[0].t <= G.waveT) {
-      if (G.mons.length > 84) break;
-      const e = G.queue.shift(); spawnMonster(e.type, { hpMul: e.hpMul });
+      if (G.mons.length > 96) break;
+      const e = G.queue.shift(); spawnMonster(e.type, { laneIdx: e.laneIdx || 0, hpMul: e.hpMul });
     }
     if (!G.queue.length) {
       G.bossAlive = G.mons.some(m => m.def.boss && !m.dead);
       if (G.bossWave && G.bossAlive) {
         G.trickle -= dt;
-        if (G.trickle <= 0 && G.trickleN < 9) { G.trickleN++; G.trickle = rr(3.2, 4.6); const tm = waveMenu(5, G.level).filter(e => ROSTER[e[0]][0] < 13), ty = tm[Math.floor(rnd() * tm.length)][0], n = Math.max(1, Math.min(5, Math.round(8 / ROSTER[ty][0]))), hpMul = (1 + .5) * (1 + .22 * G.level); for (let i = 0; i < n; i++) G.queue.push({ t: G.waveT + i * .4, type: ty, hpMul }); }
+        if (G.trickle <= 0 && G.trickleN < 9) { G.trickleN++; G.trickle = rr(3.2, 4.6); const lanes = activeLaneIds(), li = lanes[G.trickleN % lanes.length]; const tm = waveMenu(5, G.level).filter(e => ROSTER[e[0]][0] < 13), ty = tm[Math.floor(rnd() * tm.length)][0], n = Math.max(1, Math.min(5, Math.round(8 / ROSTER[ty][0]))), hpMul = (1 + .5) * (1 + .22 * G.level); for (let i = 0; i < n; i++) G.queue.push({ t: G.waveT + i * .4, type: ty, laneIdx: li, hpMul }); }
       } else { G.spawning = false; endWave(); G.nextIn = G.bossWave ? -1 : 6.5; G.clearT = 0; }
     }
   } else if (G.bossWave) {
@@ -76,79 +106,153 @@ function updateWaves(dt) {
   }
   if (G.lives <= 0 && G.phase === 'play') setPhase('defeat');
 }
-function callWaveEarly() { if (G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4) { G.gold += Math.round(G.nextIn * 3); G.nextIn = .05; return true; } return false; }
+function callWaveEarly(fromNet) {
+  if (G.phase === 'play' && !G.spawning && !G.bossWave && G.nextIn > .4) {
+    const bonus = Math.round(G.nextIn * 3);
+    if (G.mode === 'coop' && G.players.length) {
+      for (const p of G.players) if (p.type !== 'closed') p.gold += bonus;
+      if (G.players[G.mySlot || 0]) G.gold = G.players[G.mySlot || 0].gold;
+    } else {
+      G.gold += bonus;
+    }
+    G.nextIn = .05;
+    if (!fromNet && G.mode === 'coop' && typeof NET !== 'undefined') NET.sendAction({ act: 'wave' });
+    return true;
+  }
+  return false;
+}
 
 function padCoverage(pad, range, air) {
-  const B = G.B; let c = 0; const r2 = range * range;
-  for (let i = 0; i < B.n; i += 2) if (dist2(pad.x, pad.z, B.px[i], B.pz[i]) < r2) c += PATH_STEP * 2;
+  const B = G.B, l = (B.lanes && B.lanes[pad.laneIdx || 0]) || B; let c = 0; const r2 = range * range;
+  for (let i = 0; i < l.n; i += 2) if (dist2(pad.x, pad.z, l.px[i], l.pz[i]) < r2) c += PATH_STEP * 2;
   return c;
 }
-function buildTower(pad, kind, byPlayer) {
-  const def = TOWER[kind]; if (pad.tower || G.gold < def.cost[0] || G.phase !== 'play') return null;
-  G.gold -= def.cost[0]; UI.goldShown = Math.min(UI.goldShown, G.gold);
-  const t = new Tower(pad, kind, G.B.pads.indexOf(pad)); G.towers.push(t); UI.ping(pad.x, pad.y, pad.z, byPlayer); return t;
+function canPlayerBuildPad(pad, slotIdx) {
+  if (!pad || pad.locked) return false;
+  if (G.mode !== 'coop') return true;
+  return pad.owner === slotIdx;
 }
-function upgradeTower(t, byPlayer) {
-  if (!t || t.lvl >= 2 || t.state !== 'active' || G.phase !== 'play') return false; const c = t.def.cost[t.lvl + 1]; if (G.gold < c) return false;
-  G.gold -= c; UI.goldShown = Math.min(UI.goldShown, G.gold); t.upgrade(); UI.ping(t.x, t.y, t.z, byPlayer); return true;
+function playerGold(slotIdx) {
+  if (G.mode === 'coop' && G.players[slotIdx]) return G.players[slotIdx].gold;
+  return G.gold;
 }
-function sellTower(t) {
-  if (!t || !t.alive || G.phase !== 'play') return false; const refund = Math.round(t.spent * .6);
-  G.gold += refund; t.sell(); const i = G.towers.indexOf(t); if (i >= 0) G.towers.splice(i, 1); return true;
+function spendPlayerGold(slotIdx, amt) {
+  if (G.mode === 'coop' && G.players[slotIdx]) {
+    G.players[slotIdx].gold -= amt;
+    if (slotIdx === (G.mySlot || 0)) { G.gold = G.players[slotIdx].gold; UI.goldShown = Math.min(UI.goldShown, G.gold); }
+  } else {
+    G.gold -= amt;
+    if (G.players[0]) G.players[0].gold = G.gold;
+    UI.goldShown = Math.min(UI.goldShown, G.gold);
+  }
+}
+function buildTower(pad, kind, byPlayer, slotIdx, fromNet) {
+  const sIdx = slotIdx === undefined ? (G.mySlot || 0) : slotIdx;
+  if (!pad || pad.tower || G.phase !== 'play' || !canPlayerBuildPad(pad, sIdx)) return null;
+  const cost = getTowerCostForSlot(kind, 0, sIdx);
+  if (playerGold(sIdx) < cost) return null;
+  spendPlayerGold(sIdx, cost);
+  const t = new Tower(pad, kind, G.B.pads.indexOf(pad), sIdx);
+  G.towers.push(t); UI.ping(pad.x, pad.y, pad.z, byPlayer);
+  if (byPlayer && !fromNet && G.mode === 'coop' && typeof NET !== 'undefined') NET.sendAction({ act: 'build', pad: G.B.pads.indexOf(pad), kind, slot: sIdx });
+  return t;
+}
+function upgradeTower(t, byPlayer, slotIdx, fromNet) {
+  const sIdx = slotIdx === undefined ? (G.mySlot || 0) : slotIdx;
+  if (!t || t.lvl >= 2 || t.state !== 'active' || G.phase !== 'play') return false;
+  if (G.mode === 'coop' && t.owner !== sIdx) return false;
+  const c = getTowerCostForSlot(t.kind, t.lvl + 1, sIdx);
+  if (playerGold(sIdx) < c) return false;
+  spendPlayerGold(sIdx, c);
+  t.upgrade(c); UI.ping(t.x, t.y, t.z, byPlayer);
+  if (byPlayer && !fromNet && G.mode === 'coop' && typeof NET !== 'undefined') NET.sendAction({ act: 'up', pad: G.B.pads.indexOf(t.pad), slot: sIdx });
+  return true;
+}
+function sellTower(t, slotIdx, fromNet) {
+  const sIdx = slotIdx === undefined ? (G.mySlot || 0) : slotIdx;
+  if (!t || !t.alive || G.phase !== 'play') return false;
+  if (G.mode === 'coop' && t.owner !== sIdx) return false;
+  const refund = Math.round(t.spent * .6);
+  const padIdx = G.B.pads.indexOf(t.pad);
+  if (G.mode === 'coop' && G.players[sIdx]) {
+    G.players[sIdx].gold += refund;
+    if (sIdx === (G.mySlot || 0)) G.gold = G.players[sIdx].gold;
+  } else { G.gold += refund; }
+  t.sell(); const i = G.towers.indexOf(t); if (i >= 0) G.towers.splice(i, 1);
+  if (!fromNet && G.mode === 'coop' && typeof NET !== 'undefined') NET.sendAction({ act: 'sell', pad: padIdx, slot: sIdx });
+  return true;
 }
 
-const AI = { think: .15, wait: 0, last: '' };
-function aiThink(dt) {
-  if (G.phase !== 'play' || UI.playerActive()) return;
-  AI.think -= dt; if (AI.think > 0) return; AI.think = .5;
-  const B = G.B, towers = G.towers.filter(t => t.alive), empty = B.pads.filter(p => !p.tower), N = towers.length;
-  const cnt = { archer: 0, bombard: 0, spire: 0, guard: 0 }; for (const t of towers) cnt[t.kind]++;
+const AI = { think: .15, wait: 0, last: '', botT: [0.4, 0.8, 1.2, 1.6] };
+function aiThinkSlot(slotIdx, goldAvail, allowedPads, myTowers) {
+  const B = G.B, empty = allowedPads.filter(p => !p.tower && !p.locked), N = myTowers.length;
+  const cnt = { archer: 0, bombard: 0, spire: 0, guard: 0 }; for (const t of myTowers) cnt[t.kind]++;
   const ideal = { archer: .36, bombard: .22, spire: .2, guard: .22 };
   const lt = G.leakTypes; let air = 0, armor = 0, swarm = 0; for (const ty in lt) { const c = MON[ty].cat; if (c === 'air') air += lt[ty]; else if (c === 'armor') armor += lt[ty]; else if (c === 'swarm') swarm += lt[ty]; }
   const gatePress = sat(G.leaks / 8);
   const opts = [];
   for (const kind of TOWER_KINDS) {
-    const def = TOWER[kind];
+    const def = getTowerDefForSlot(kind, slotIdx), cost0 = getTowerCostForSlot(kind, 0, slotIdx);
     let need = ideal[kind] * (N + 1.6) - cnt[kind] + .35;
     if (kind === 'archer') need += air * .2 + (N === 0 ? 1 : 0); if (kind === 'spire') need += air * .12 + armor * .1; if (kind === 'bombard') need += armor * .08 + swarm * .06 + (N >= 2 && cnt.bombard === 0 ? .5 : 0); if (kind === 'guard') need += swarm * .04 + (N >= 1 && cnt.guard === 0 ? .9 : 0);
     if (need <= 0) continue;
     for (const pad of empty) {
       const cov = padCoverage(pad, def.range[0]) / (def.range[0] * 2);
       let sc = need * (.55 + cov * .5);
-      const rel = pad.s / B.L;
+      const lLen = (B.lanes && B.lanes[pad.laneIdx || 0] ? B.lanes[pad.laneIdx || 0].L : B.L);
+      const rel = pad.s / lLen;
+      if (pad.owner === slotIdx) sc *= 1.35; // prefer own branch first
       if (N < 2) sc *= 1 - Math.abs(rel - .42) * .9;
       sc *= 1 + gatePress * (rel - .5) * .8;
       let syn = 0;
-      for (const t of towers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (kind === 'guard' && t.kind !== 'guard' && d < t.range + 1.5) syn += .16; if (kind !== 'guard' && t.kind === 'guard' && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
-      if (kind === 'guard') { sc *= .8 + .5 * rel; for (const t of towers) if (t.kind === 'guard' && Math.abs(t.pad.s - pad.s) < 9) syn -= .5; }
+      for (const t of myTowers) { const d = Math.hypot(t.x - pad.x, t.z - pad.z); if (kind === 'guard' && t.kind !== 'guard' && d < t.range + 1.5) syn += .16; if (kind !== 'guard' && t.kind === 'guard' && d < def.range[0] + 1) syn += .2; if (t.kind === kind && d < 6) syn -= .12; }
       sc *= 1 + syn;
-      opts.push({ sc, cost: def.cost[0], act: 'build', kind, pad });
+      opts.push({ sc, cost: cost0, act: 'build', kind, pad });
     }
   }
-  for (const t of towers) {
+  for (const t of myTowers) {
     if (t.state !== 'active' || t.lvl >= 2) continue;
-    const c = t.def.cost[t.lvl + 1], use = sat(t.recent / 60);
-    let sc = (.5 + use * .9 + (t.lvl === 0 ? .12 : 0)) * (N >= 4 ? 1.25 : .7) * (empty.length === 0 ? 1.6 : 1) * (110 / c);
-    if (t.kind === 'archer') sc *= 1 + air * .06; if (t.kind === 'spire') sc *= 1 + armor * .05;
+    const c = getTowerCostForSlot(t.kind, t.lvl + 1, slotIdx), use = sat(t.recent / 60);
+    let sc = (.5 + use * .9 + (t.lvl === 0 ? .12 : 0)) * (N >= 3 ? 1.35 : .75) * (empty.length === 0 ? 1.6 : 1) * (110 / Math.max(40, c));
     opts.push({ sc, cost: c, act: 'up', t });
   }
-  if (!opts.length) return;
+  if (!opts.length) return false;
   opts.sort((a, b) => b.sc - a.sc);
   let pick = opts[0];
-  if (pick.cost > G.gold) {
-    AI.wait += .5;
-    const aff = opts.find(o => o.cost <= G.gold && o.sc > pick.sc * (AI.wait > 9 ? .45 : .8));
-    if (!aff) return; pick = aff;
+  if (pick.cost > goldAvail) {
+    const aff = opts.find(o => o.cost <= goldAvail && o.sc > pick.sc * .6);
+    if (!aff) return false; pick = aff;
   }
-  AI.wait = 0;
-  if (pick.act === 'build') buildTower(pick.pad, pick.kind, false); else upgradeTower(pick.t, false);
-  AI.think = N < 3 ? .12 : .8;
+  if (pick.act === 'build') buildTower(pick.pad, pick.kind, false, slotIdx, true); else upgradeTower(pick.t, false, slotIdx, true);
+  return true;
+}
+function aiThink(dt) {
+  if (G.phase !== 'play') return;
+  const B = G.B;
+  if (G.mode === 'coop') {
+    for (let s = 0; s < G.players.length; s++) {
+      const pl = G.players[s];
+      const runAI = pl.type === 'bot' || (pl.type === 'human' && s === (G.mySlot || 0) && !UI.playerActive());
+      if (!runAI) continue;
+      AI.botT[s] = (AI.botT[s] || 0) - dt;
+      if (AI.botT[s] > 0) continue;
+      AI.botT[s] = 0.85 + s * 0.1;
+      const myT = G.towers.filter(t => t.alive && t.owner === s);
+      const pads = B.pads.filter(p => !p.locked && p.owner === s);
+      aiThinkSlot(s, pl.gold, pads, myT);
+    }
+    return;
+  }
+  if (UI.playerActive()) return;
+  AI.think -= dt; if (AI.think > 0) return; AI.think = .5;
+  const towers = G.towers.filter(t => t.alive);
+  if (aiThinkSlot(0, G.gold, B.pads, towers)) AI.think = towers.length < 3 ? .15 : .75;
 }
 
 function setPhase(p) {
   G.phase = p; G.phaseT = 0;
-  if (p === 'clear') { G.advance = true; UI.banner('The pass holds', 3.2, false); UI.closeMenu(); }
-  if (p === 'defeat') { UI.banner('The beacon is out', 4.2, true); UI.closeMenu(); sfx('beaconOut', G.B.beacon.x, G.B.beacon.z, 1.2); fxEmbers(G.B.beacon.x, G.B.beacon.y, G.B.beacon.z, 60, .8); for (let i = 0; i < 14; i++) fxSmoke(G.B.beacon.x + rr(-.4, .4), G.B.beacon.y + rr(0, 1), G.B.beacon.z + rr(-.4, .4), rr(-.3, .3), rr(.8, 2), rr(-.3, .3), rr(2, 4), 1, 2, .2, .2, .22, .6, { drag: .5, rise: .2 }); }
+  if (p === 'clear') { EV.clear(); G.advance = true; UI.banner('Цитадель устояла!', 3.2, false); UI.closeMenu(); }
+  if (p === 'defeat') { EV.clear(); UI.banner('Маяк погас...', 4.2, true); UI.closeMenu(); sfx('beaconOut', G.B.beacon.x, G.B.beacon.z, 1.2); fxEmbers(G.B.beacon.x, G.B.beacon.y, G.B.beacon.z, 60, .8); for (let i = 0; i < 14; i++) fxSmoke(G.B.beacon.x + rr(-.4, .4), G.B.beacon.y + rr(0, 1), G.B.beacon.z + rr(-.4, .4), rr(-.3, .3), rr(.8, 2), rr(-.3, .3), rr(2, 4), 1, 2, .2, .2, .22, .6, { drag: .5, rise: .2 }); }
   if (p === 'crumble') startCrumble();
   if (p === 'rise') startRise();
 }
@@ -156,7 +260,7 @@ function startCrumble() {
   const B = G.B;
   for (const m of G.mons) if (!m.dead) { shatter(e => rigMonster(e), m, [0, 1, 0], { spread: 1.2, life: 1 }); removeMonster(m); }
   for (const f of G.men) if (!f.dead) { f.weapon = KIT.item.blade; shatter(e => rigHuman(KIT.foot, SPEC.foot, e), f, [0, 1, 0], { spread: 1, life: 1 }); f.dead = f.gone = true; f.alive = false; if (f.flame) removeFlame(f.flame); }
-  G.mons.length = 0; G.men.length = 0; G.arrows.length = 0; G.shells.length = 0; G.stuck.length = 0;
+  G.mons.length = 0; G.men.length = 0; G.arrows.length = 0; G.shells.length = 0; G.stuck.length = 0; G.zones.length = 0;
   for (const t of G.towers) {
     t.em.alive = false; LT.emitters[t.idx] = null; removeFlame(t.flame); removeFlame(t.flame2); t.flame = t.flame2 = null; t.archers.length = 0; t.alive = false; t.state = 'gone';
     let best = null, bd = 1e9; for (const p of B.pieces) if (p.kind === 'chunk') { const d = dist2(p.cx, p.cz, t.x, t.z); if (d < bd) { bd = d; best = p; } }
@@ -181,16 +285,37 @@ function activateBoard(B, lit) {
   const b = B.beacon;
   B.beaconFlame = addFlame({ x: b.x, y: b.y - .12, z: b.z, size: 2.3, layers: 3, embers: 2.6, glow: 1.1, smoke: 5, on: lit ? 1 : 0 }); B.flames.push(B.beaconFlame);
   for (const f of B.fires) B.flames.push(addFlame(Object.assign({ x: f.x, y: f.y, z: f.z, size: f.size, embers: .5, glow: .8, on: lit ? 1 : 0 }, f.fx)));
+  const bh = B.bh || BH, sc = LT.moon.shadow.camera;
+  const rS = B.isCoop ? 46 : 31;
+  sc.left = -rS; sc.right = rS; sc.top = rS; sc.bottom = -rS; sc.far = B.isCoop ? 170 : 130; sc.updateProjectionMatrix();
+  if (WX.u && WX.u.uSpan) WX.u.uSpan.value = B.isCoop ? 64 : 48;
+  LT.beacon.distance = B.isCoop ? 110 : 80;
   LT.beaconPos = b; LT.beaconOn = lit ? 1 : 0; LT.beaconLevel = 1; LT.envSrc = B.env.slice(0, LT.env.length); LT.envK = lit ? 1 : 0; setBiomeLook(B, lit);
   FX.groundAt = B.heightAt;
   G.padCov = null;
 }
 function beginBattle(first) {
   const B = G.B;
-  G.lives = G.maxLives; G.gold = 300 + 80 * G.level; G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1.55 + .2 * G.level; G.press = lerp(G.press, 1, .5); UI.goldShown = G.gold; G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; AI.think = .15; AI.wait = 0;
+  G.lives = G.maxLives;
+  const startGold = 300 + 80 * G.level;
+  if (G.mode === 'coop' && G.players.length) {
+    for (const p of G.players) if (p.type !== 'closed') p.gold = startGold;
+    G.gold = G.players[G.mySlot || 0] ? G.players[G.mySlot || 0].gold : startGold;
+  } else {
+    G.gold = startGold;
+    if (G.players[0]) G.players[0].gold = startGold;
+  }
+  G.bountyMul = 1 + .18 * G.level; G.dmgMul = 1.55 + .2 * G.level; G.press = lerp(G.press, 1, .5); UI.goldShown = G.gold; G.k = 0; G.leaks = 0; G.leakTypes = {}; G.spawning = false; G.bossWave = false; G.nextIn = first ? .9 : 1.6; G.queue = []; G.zones.length = 0; AI.think = .15; AI.wait = 0; AI.botT = [.4, .7, 1.0, 1.3];
+  EV.clear();
+  const lanes = activeLaneIds();
   const n = 4 + Math.min(3, G.level);
-  for (let i = 0; i < n; i++) spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { s: B.cave.s + 2.2 + i * 1.15, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
+  for (let i = 0; i < n; i++) {
+    const li = lanes[i % lanes.length];
+    const cs = B.lanes && B.lanes[li] && B.lanes[li].cave ? B.lanes[li].cave.s : B.cave.s;
+    spawnMonster(i === n - 1 && G.level > 0 ? 'knight' : 'skel', { laneIdx: li, s: cs + 2.2 + Math.floor(i / lanes.length) * 1.25, lat: rr(-.7, .7), hpMul: 1 + .22 * G.level });
+  }
   G.phase = 'play'; G.phaseT = 0;
+  if (typeof LOBBY !== 'undefined' && LOBBY.syncHud) LOBBY.syncHud();
 }
 function updatePhase(dt) {
   G.phaseT += dt; const B = G.B, t = G.phaseT;
@@ -203,7 +328,7 @@ function updatePhase(dt) {
   if (G.phase === 'clear') { if (t > 2.6) setPhase('crumble'); }
   else if (G.phase === 'defeat') {
     for (const tw of G.towers) { tw.em.on = damp(tw.em.on, 0, 1.5 + tw.idx * .15, dt); if (tw.flame) tw.flame.on = tw.em.on; if (tw.flame2) tw.flame2.on = tw.em.on; }
-    if (t > 4.4) { G.level = 0; G.press = Math.max(.8, G.press * .85); G.run++; setPhase('crumble'); }
+    // Stay on Defeat screen until player chooses Retry or Main Menu (no auto-skip to next level)
   } else if (G.phase === 'crumble') {
     let done = true;
     for (const p of B.pieces) {

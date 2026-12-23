@@ -224,78 +224,223 @@ function buildBridge(B) {
   B.bridge = { x, z, y: y0 };
 }
 
+function buildCoopBridges(B) {
+  const rng = B.rng;
+  for (const cr of (B.lay.crosses || [])) {
+    const lane = B.lanes[cr.laneIdx]; if (!lane) continue;
+    const i = cr.j, x = lane.px[i], z = lane.pz[i], ang = Math.atan2(lane.tz[i], lane.tx[i]), y0 = lane.py[i];
+    const wl = B.swl[clamp(cr.i, 0, B.swl.length - 1)], bed = wl - .5 - y0, spring = wl + .08 - y0, wHalf = ROAD_HALF + .34, A = 1.3;
+    const yd = u => lane.py[clamp(Math.round(i + u / PATH_STEP), 0, lane.n - 1)] - y0;
+    const crown = yd(0) - .34;
+    const yArch = u => spring + (crown - spring) * Math.sqrt(Math.max(0, 1 - (u / A) * (u / A)));
+    const mc = () => mixC(COL.stoneD, COL.stoneL, rng());
+    const T = new Soup();
+    for (let k = -4; k < 4; k++) {
+      const u = (k + .5) * .62, top = yd(u);
+      T.box(.63, .26, wHalf * 2 - .1, u, top - .16, 0, COL.stoneD, { l: L_MASON });
+      for (const side of [-1, 1]) {
+        const zz = side * wHalf;
+        T.box(.63, .52, .3, u, top + .22, zz, mc(), { l: L_MASON });
+        if (k % 2 === 0) T.box(.3, .14, .36, u, top + .55, zz, mc(), { l: L_MASON });
+        const bot = Math.abs(u) < A ? yArch(u) : bed - .3;
+        if (top - .05 - bot > .04) T.box(.63, top - .05 - bot, .3, u, (top - .05 + bot) / 2, zz, mc(), { l: L_MASON });
+      }
+    }
+    B.put(T, x, z, { y: y0, ry: -ang, ao: null });
+  }
+}
+
 function buildPads(B) {
-  const bright = B.bio.key === 'frost' || B.bio.key === 'dunes', top = bright ? C(0x5a6070) : C(0x8e929e), rim = bright ? C(0x363a46) : C(0x565a66), brass = mulC(COL.brass, bright ? 1.7 : 1.25);
+  const bright = B.bio.key === 'frost' || B.bio.key === 'dunes', top = bright ? C(0x5a6070) : C(0x8e929e), rim = bright ? C(0x363a46) : C(0x565a66), brassBase = mulC(COL.brass, bright ? 1.7 : 1.25);
   for (const p of B.pads) {
+    if (p.locked) continue;
     const T = new Soup(), rng = B.rng;
+    const sc = (B.isCoop && p.owner >= 0 && SLOT_COLORS[p.owner]) ? SLOT_COLORS[p.owner].rgb : (B.isCoop ? [0.92, 0.88, 0.78] : brassBase);
     T.cyl(1.36, .34, 0, .12, 0, mulC(rim, .8), { n: 8, l: L_MASON, r: [0, PI / 8, 0] });
     T.cyl(1.2, .05, 0, .3, 0, top, { n: 8, l: L_MASON, r: [0, PI / 8, 0], emis: .03 });
     for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; T.box(.46, .2, .28, Math.cos(a) * 1.34, .1 + rng() * .06, Math.sin(a) * 1.34, mixC(rim, top, rng() * .5), { l: L_ROCK, r: [rng.range(-.1, .1), -a + HPI, 0], emis: .026 }); }
-    for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * TAU; T.box(.62, .03, .09, Math.cos(a) * .8, .333, Math.sin(a) * .8, brass, { l: L_METAL, rough: .4, emis: .07, jit: 0, r: [0, -a + HPI, 0] }); }
-    for (const r of [0, HPI]) T.box(.5, .03, .09, 0, .333, 0, brass, { l: L_METAL, rough: .4, emis: .07, jit: 0, r: [0, r, 0] });
+    for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * TAU; T.box(.62, .035, .11, Math.cos(a) * .8, .334, Math.sin(a) * .8, sc, { l: L_METAL, rough: .4, emis: B.isCoop ? .16 : .07, jit: 0, r: [0, -a + HPI, 0] }); }
+    for (const r of [0, HPI]) T.box(.5, .035, .11, 0, .334, 0, sc, { l: L_METAL, rough: .4, emis: B.isCoop ? .16 : .07, jit: 0, r: [0, r, 0] });
     B.put(T, p.x, p.z, { y: p.y0, ry: rng() * TAU, ao: [0, .3, .7] });
   }
 }
 
 function buildKeep(B) {
-  const rng = B.rng, kx = B.kx, ky = B.keepY, oz = -12.35;
+  const rng = B.rng, kx = B.kx, ky = B.keepY, oz = B.isCoop ? -21.45 : -12.45;
   const TG = new Soup(), TT = new Soup();
-  const st = COL.stone, sdk = COL.stoneD, sl = COL.stoneL;
-  const mc = () => mixC(sdk, sl, rng() * .8 + .1);
+  const st = COL.stone, sdk = COL.stoneD, sl = COL.stoneL, slate = COL.slate, iron = COL.iron;
+  const mc = () => mixC(sdk, sl, rng() * .75 + .1);
   const mas = (S, w, h, d, x, y, z, c, o = {}) => S.box(w, h, d, x, y, z, c || mc(), Object.assign({ l: L_MASON }, o));
-  mas(TG, 10.6, .5, 6.0, 0, -.2, -2.9, sdk);
-  for (let k = 0; k < 9; k++) mas(TG, 1.1, .16, .55, -4.4 + k * 1.1, .1, .25, mc());
-  const tower = (x, z, w, h, broken) => {
-    mas(TG, w + .34, .6, w + .34, x, .3, z, sdk); mas(TG, w, h, w, x, h / 2, z, st, { jit: .03 });
-    for (let c = 0; c < 4; c++) mas(TG, w + .04, .22, w + .04, x, .9 + c * (h - 1.2) / 3.2, z, mc());
-    mas(TG, w + .36, .3, w + .36, x, h + .12, z, sl);
-    for (const [dx, dz] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) { if (broken && rng() < .55) continue; mas(TG, .42, broken ? rng.range(.2, .5) : .48, .42, x + dx * (w / 2 - .05), h + .5, z + dz * (w / 2 - .05)); }
-    TG.box(.14, .8, .1, x, h * .62, z + w / 2 + .01, COL.black, { jit: 0 }); TG.box(.1, .8, .14, x + w / 2 + .01, h * .5, z, COL.black, { jit: 0 });
-    if (broken) for (let k = 0; k < 3; k++) TG.rock(rng.range(.22, .4), x + rng.range(-1.2, 1.4), .15, z + rng.range(.9, 1.6), mc());
+
+  // Determine banner colors from active players' factions (or solo faction)
+  const bannerCols = [];
+  if (B.isCoop && G.players) {
+    for (const pl of G.players) if (pl.type !== 'closed') bannerCols.push(getFaction(pl.faction).bannerCol);
+  }
+  if (!bannerCols.length) bannerCols.push(getFaction(G.soloFaction || 'ash').bannerCol);
+  const bCol = i => bannerCols[i % bannerCols.length] || COL.clothR;
+
+  // Grand multi-tiered stone plinth & stepped barbican apron
+  mas(TG, 12.6, .58, 6.8, 0, -.22, -2.7, sdk);
+  mas(TG, 11.4, .28, 5.8, 0, .18, -2.8, st);
+  for (let k = 0; k < 11; k++) mas(TG, 1.05, .16, .62, -5.0 + k * 1.0, .1, .62, mc());
+  // Outer barbican sentinel pillars flanking the approach
+  for (const s of [-1, 1]) {
+    mas(TG, .95, 2.2, .95, s * 2.15, 1.1, .75, sdk);
+    mas(TG, 1.1, .2, 1.1, s * 2.15, 2.28, .75, sl);
+    TG.cyl(.34, .24, s * 2.15, 2.52, .75, iron, { n: 8, l: L_METAL, rt: 1.45, rough: .65 });
+    TG.cyl(.44, .06, s * 2.15, 2.66, .75, COL.ember, { n: 8, emis: .7, jit: 0 });
+    B.fires.push({ x: kx + s * 2.15, y: ky + 2.75, z: oz + .75, size: .62, type: 'sconce' });
+  }
+
+  // Twin Soaring Gothic Gate Towers (left & right of the portcullis)
+  const gothicTower = (x, z, w, h, spireH, bi) => {
+    mas(TG, w + .42, .8, w + .42, x, .4, z, sdk);
+    mas(TG, w, h, w, x, h / 2 + .2, z, st, { jit: .03 });
+    // Corner gothic buttresses
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      mas(TG, .42, h * .72, .42, x + sx * (w * .48), h * .36 + .2, z + sz * (w * .48), sdk);
+    }
+    for (let c = 0; c < 4; c++) mas(TG, w + .1, .2, w + .1, x, 1.1 + c * (h - 1.2) / 3.4, z, mc());
+    // Overhanging machicolation crown
+    mas(TG, w + .48, .38, w + .48, x, h + .25, z, sl);
+    for (const [dx, dz] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+      mas(TG, .4, .54, .4, x + dx * (w / 2 + .02), h + .68, z + dz * (w / 2 + .02), mc());
+    }
+    // Steep gothic slate spire roof + iron finial
+    TG.cone(w * .74, spireH, x, h + .42 + spireH / 2, z, slate, { n: 4, l: L_SLATE, r: [0, PI / 4, 0] });
+    TG.seg([x, h + .42 + spireH, z], [x, h + .42 + spireH + .9, z], .05, .015, iron, { l: L_METAL, n: 4 });
+    // Glowing stained-glass lancet windows
+    TG.box(.28, 1.25, .12, x, h * .64, z + w / 2 + .02, [1.2, .68, .22], { emis: .85, jit: 0 });
+    TG.box(.36, .1, .14, x, h * .64 + .64, z + w / 2 + .03, iron, { l: L_METAL });
+    TG.box(.12, 1.1, .28, x + (x > 0 ? 1 : -1) * (w / 2 + .02), h * .58, z, [1.0, .54, .18], { emis: .7, jit: 0 });
+    // Faction banner draped on front face
+    clothPanel(TG, { x0: x - .46, x1: x + .46, yTop: h * .46, len: 1.9, z: z + w / 2 + .14, col: bCol(bi), col2: mulC(COL.gold, .72), rng, sway: .45, rag: .35 });
   };
-  tower(2.3, -.75, 1.95, 3.9, true);
-  mas(TG, 2.7, 1.25, 1.3, 0, 3.2, -.75, st);
-  for (let k = 0; k <= 8; k++) { const th = PI * k / 8; mas(TG, .4, .3, 1.4, Math.cos(th) * 1.12, 1.5 + Math.sin(th) * 1.12, -.75, sl, { r: [0, 0, th - HPI] }); }
-  for (const s of [-1, 1]) { mas(TG, .5, .9, 1.3, s * 1.12, 2.3, -.75, st); mas(TG, .3, 1.5, 1.34, s * 1.2, .75, -.75, sl); }
-  TG.box(2.2, 2.7, .2, 0, 1.35, -1.3, COL.black, { jit: 0 }); TG.box(2.2, .2, 1.2, 0, 2.75, -.8, COL.black, { jit: 0 });
-  for (const bx of [-.8, -.4, 0, .4, .8]) { TG.box(.07, .95, .07, bx, 2.15, -.3, COL.iron, { l: L_METAL }); TG.cone(.06, .16, bx, 1.6, -.3, COL.iron, { n: 4, l: L_METAL, r: [PI, 0, 0] }); }
-  for (const by of [1.95, 2.4]) TG.box(2.0, .07, .07, 0, by, -.3, COL.iron, { l: L_METAL });
-  for (const bx of [-1.02, -.34, .34, 1.02]) mas(TG, .42, .44, .42, bx, 4.05, -.3);
-  mas(TG, 2.9, .2, 1.5, 0, 3.9, -.75, sl);
+  gothicTower(-2.85, -.65, 2.05, 5.2, 2.5, 0);
+  gothicTower(2.85, -.65, 2.05, 4.9, 2.3, 1);
+
+  // Central Gatehouse Arch + Spiked Iron Portcullis
+  mas(TG, 3.8, 1.65, 1.6, 0, 3.65, -.75, st);
+  mas(TG, 4.0, .28, 1.75, 0, 4.55, -.75, sl);
+  for (const bx of [-1.4, -.7, 0, .7, 1.4]) mas(TG, .42, .5, .42, bx, 4.92, -.1, mc());
+  // Pointed gothic arch stones
+  for (let k = 0; k <= 10; k++) {
+    const th = PI * k / 10;
+    const ax = Math.cos(th) * 1.28, ay = 1.65 + Math.sin(th) * 1.45;
+    mas(TG, .42, .32, 1.62, ax, ay, -.75, sl, { r: [0, 0, th - HPI] });
+  }
+  for (const s of [-1, 1]) {
+    mas(TG, .55, 1.15, 1.6, s * 1.32, 2.35, -.75, st);
+    mas(TG, .36, 1.75, 1.66, s * 1.38, .88, -.75, sl);
+  }
+  // Dark interior gate tunnel
+  TG.box(2.5, 3.0, .22, 0, 1.5, -1.42, COL.black, { jit: 0 });
+  TG.box(2.5, .24, 1.45, 0, 3.05, -.82, COL.black, { jit: 0 });
+  // Iron portcullis bars & spikes
+  for (const bx of [-.9, -.45, 0, .45, .9]) {
+    TG.box(.075, 1.15, .075, bx, 2.35, -.22, iron, { l: L_METAL });
+    TG.cone(.065, .22, bx, 1.68, -.22, iron, { n: 4, l: L_METAL, r: [PI, 0, 0] });
+  }
+  for (const by of [2.05, 2.52]) TG.box(2.2, .075, .075, 0, by, -.22, iron, { l: L_METAL });
+  // Gatehouse wall sconces
+  for (const s of [-1, 1]) {
+    TG.seg([s * 1.55, 2.0, .05], [s * 1.55, 2.25, .46], .038, .032, iron, { l: L_METAL, n: 4 });
+    TG.cyl(.1, .16, s * 1.55, 2.3, .48, iron, { n: 6, l: L_METAL, rt: 1.4 });
+    B.fires.push({ x: kx + s * 1.55, y: ky + 2.48, z: oz + .48, size: .45, type: 'sconce' });
+  }
+
+  // Curtain wing walls & corner bastion turrets
   const run = (x0, dir, hs) => hs.forEach((h, k) => {
-    const x = x0 + dir * (k + .5) * 1.35; mas(TG, 1.35, h, .95, x, h / 2, -.95, k & 1 ? st : mc());
-    if (h > 2.4) { mas(TG, 1.45, .2, 1.1, x, h + .1, -.95, sl); for (const dx of [-.4, .4]) mas(TG, .4, .42, .3, x + dx, h + .4, -.55); }
-    else for (let j = 0; j < 3; j++) if (rng() < .7) mas(TG, rng.range(.3, .55), rng.range(.2, .6), .9, x + rng.range(-.4, .4), h + .15, -.95);
-    if (h < 1.6) for (let j = 0; j < 3; j++) TG.rock(rng.range(.2, .42), x + rng.range(-.7, .7), .12, rng.range(-.2, .9) - .5, mc());
+    const x = x0 + dir * (k + .5) * 1.25;
+    mas(TG, 1.28, h, 1.0, x, h / 2, -1.05, k & 1 ? st : mc());
+    mas(TG, 1.38, .22, 1.14, x, h + .1, -1.05, sl);
+    for (const dx of [-.36, .36]) mas(TG, .38, .44, .32, x + dx, h + .42, -.62);
   });
-  run(-3.3, -1, [3.1, 3.1, 2.3, 1.3, .6]); run(3.3, 1, [3.0, 2.0, 1.1]);
-  for (let k = 0; k < 5; k++) { const h = [3.4, 2.4, 3.6, 1.6, 2.8][k], x = -4.7 + k * 1.3; mas(TG, 1.3, h, .7, x, h / 2, -5.3); if (h > 3) TG.box(.36, 1.0, .74, x, h * .62, -5.3, COL.black, { jit: 0 }); }
-  mas(TG, .7, 2.6, 3.4, -5.0, 1.3, -3.4); mas(TG, .7, 1.2, 1.0, -5.0, .6, -1.5);
-  for (let k = 0; k < 4; k++) TG.seg([-4.6, 2.5 - k * .12, -4.9 + k * .7], [-1.6 + rng() * .8, 1.2 + rng(), -4.6 + k * .7], .08, .07, COL.woodD, { l: L_WOOD, n: 4 });
-  PROP.barrel(TG, -3.6, .05, -2.2, 1.1, rng); PROP.barrel(TG, -3.1, .05, -2.6, 1, rng); PROP.crate(TG, -3.9, .05, -3.2, .55, rng, .4);
-  clothPanel(TG, { x0: 1.85, x1: 2.75, yTop: 3.2, len: 1.6, z: .25, col: COL.clothR, col2: mulC(COL.gold, .6), rng, sway: .5, rag: .7 });
-  for (const s of [-1, 1]) { TG.seg([s * 1.32, 1.9, -.08], [s * 1.32, 2.1, .32], .035, .03, COL.iron, { l: L_METAL, n: 4 }); TG.cyl(.09, .14, s * 1.32, 2.14, .34, COL.iron, { n: 6, l: L_METAL, rt: 1.4 }); B.fires.push({ x: kx + s * 1.32, y: ky + 2.3, z: oz + .34, size: .42, type: 'sconce' }); }
-  TG.cyl(1.5, 2.4, 2.4, 1.2, -4.2, sdk, { n: 8, l: L_MASON, rt: .92 });
-  for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * TAU, h = rng.range(.2, 1.3); if (rng() < .3) continue; mas(TG, .9, h, .4, 2.4 + Math.cos(a) * 1.2, 2.4 + h / 2, -4.2 + Math.sin(a) * 1.2, null, { r: [0, -a + HPI, 0] }); }
-  const bx = -2.6, bz = -.95, bh = 7.3;
-  TT.cyl(1.9, 1.3, bx, .65, bz, sdk, { n: 8, l: L_MASON, rt: .84 });
-  TT.cyl(1.52, bh, bx, bh / 2, bz, st, { n: 8, l: L_MASON, rt: .9, jit: .03 });
-  for (let c = 0; c < 6; c++) TT.cyl(1.54 - c * .027, .2, bx, 1.7 + c * 1.0, bz, mc(), { n: 8, l: L_MASON });
-  TT.cyl(1.42, .55, bx, bh - .15, bz, sl, { n: 8, l: L_MASON, rt: 1.26 });
-  TT.cyl(1.82, .22, bx, bh + .22, bz, st, { n: 8, l: L_MASON });
-  for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * TAU; if (k === 1) continue; mas(TT, .6, .5, .32, bx + Math.cos(a) * 1.6, bh + .58, bz + Math.sin(a) * 1.6, null, { r: [0, -a + HPI, 0] }); }
-  for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + .4; TT.box(.12, .9, .12, bx + Math.cos(a) * 1.45, bh * (.4 + (k & 1) * .22), bz + Math.sin(a) * 1.45, COL.black, { jit: 0, r: [0, -a, 0] }); }
-  for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + .2; TT.seg([bx + Math.cos(a) * 1.4, bh - .55, bz + Math.sin(a) * 1.4], [bx + Math.cos(a) * 2.2, bh - .4, bz + Math.sin(a) * 2.2], .07, .06, COL.woodD, { l: L_WOOD, n: 4 }); }
-  TT.cyl(.6, .55, bx, bh + .6, bz, sdk, { n: 8, l: L_MASON });
-  TT.cyl(.72, .4, bx, bh + 1.06, bz, COL.iron, { n: 8, l: L_METAL, rt: 1.4, rough: .7 });
-  for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + .5; TT.seg([bx + Math.cos(a) * .72, bh + .35, bz + Math.sin(a) * .72], [bx + Math.cos(a) * .96, bh + 1.22, bz + Math.sin(a) * .96], .04, .04, COL.iron, { l: L_METAL, n: 4 }); }
-  TT.cyl(.9, .1, bx, bh + 1.24, bz, COL.ember, { n: 8, emis: .5, jit: 0 });
-  for (let k = 0; k < 4; k++) { const a = k * 1.3; TT.seg([bx + Math.cos(a) * .7, bh + 1.28, bz + Math.sin(a) * .7], [bx - Math.cos(a) * .6, bh + 1.48, bz - Math.sin(a) * .6], .1, .09, mulC(COL.bark, .7), { l: L_WOOD, n: 5, emis: .05 }); }
-  clothPanel(TT, { x0: bx - .45, x1: bx + .45, yTop: 5.2, len: 2.3, z: bz + 1.5, col: COL.clothR, col2: mulC(COL.gold, .6), rng, sway: .45 });
+  run(-3.9, -1, [3.3, 3.0, 2.4]);
+  run(3.9, 1, [3.3, 3.0, 2.4]);
+  // Outer ruined bastion drums & extra banners for slots 2 & 3
+  for (const [bx2, bi] of [[-5.7, 2], [5.7, 3]]) {
+    TG.cyl(1.15, 3.6, bx2, 1.8, -1.2, sdk, { n: 8, l: L_MASON, rt: .92 });
+    TG.cyl(1.26, .24, bx2, 3.65, -1.2, sl, { n: 8, l: L_MASON });
+    TG.cone(.95, 1.5, bx2, 4.5, -1.2, slate, { n: 8, l: L_SLATE });
+    clothPanel(TG, { x0: bx2 - .38, x1: bx2 + .38, yTop: 3.1, len: 1.4, z: -.08, col: bCol(bi), col2: mulC(COL.gold, .68), rng, sway: .5, rag: .4 });
+  }
+
+  // Grand Inner Cathedral Keep & Central Great Beacon Tower (centerpiece!)
+  const bx = 0, bz = -3.75, bh = 8.2;
+  TT.cyl(2.35, 1.4, bx, .7, bz, sdk, { n: 8, l: L_MASON, rt: .86 });
+  TT.cyl(1.9, bh, bx, bh / 2, bz, st, { n: 8, l: L_MASON, rt: .88, jit: .03 });
+  // 4 soaring flying buttresses around central keep
+  for (let k = 0; k < 4; k++) {
+    const a = k * HPI + PI / 4, cx2 = Math.cos(a), cz2 = Math.sin(a);
+    mas(TT, .52, bh * .76, .85, bx + cx2 * 1.85, bh * .38, bz + cz2 * 1.85, sdk, { r: [0, -a + HPI, 0] });
+    TT.cone(.32, 1.1, bx + cx2 * 1.85, bh * .76 + .55, bz + cz2 * 1.85, slate, { n: 4, l: L_SLATE });
+  }
+  for (let c = 0; c < 6; c++) TT.cyl(1.94 - c * .032, .22, bx, 1.8 + c * 1.05, bz, mc(), { n: 8, l: L_MASON });
+  // Glowing Gothic Rose Window facing the battlefield
+  TT.cyl(.72, .16, bx, 5.2, bz + 1.82, iron, { n: 10, l: L_METAL, r: [HPI, 0, 0] });
+  TT.cyl(.56, .18, bx, 5.2, bz + 1.84, [1.4, .72, .22], { n: 10, r: [HPI, 0, 0], emis: .92, jit: 0 });
+  // Crown gallery & spiked iron parapet
+  TT.cyl(1.78, .6, bx, bh - .15, bz, sl, { n: 8, l: L_MASON, rt: 1.24 });
+  TT.cyl(2.22, .26, bx, bh + .26, bz, st, { n: 8, l: L_MASON });
+  for (let k = 0; k < 8; k++) {
+    const a = (k + .5) / 8 * TAU;
+    mas(TT, .62, .58, .36, bx + Math.cos(a) * 1.95, bh + .66, bz + Math.sin(a) * 1.95, null, { r: [0, -a + HPI, 0] });
+    TT.cone(.1, .52, bx + Math.cos(a) * 1.95, bh + 1.15, bz + Math.sin(a) * 1.95, iron, { n: 4, l: L_METAL });
+  }
+  // Massive Great Beacon Brazier at summit
+  TT.cyl(.82, .65, bx, bh + .7, bz, sdk, { n: 8, l: L_MASON });
+  TT.cyl(1.02, .48, bx, bh + 1.22, bz, iron, { n: 8, l: L_METAL, rt: 1.42, rough: .68 });
+  for (let k = 0; k < 6; k++) {
+    const a = k / 6 * TAU + .3;
+    TT.seg([bx + Math.cos(a) * .95, bh + .4, bz + Math.sin(a) * .95], [bx + Math.cos(a) * 1.25, bh + 1.42, bz + Math.sin(a) * 1.25], .045, .04, iron, { l: L_METAL, n: 4 });
+  }
+  TT.cyl(1.22, .12, bx, bh + 1.44, bz, COL.ember, { n: 8, emis: .72, jit: 0 });
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.25;
+    TT.seg([bx + Math.cos(a) * .9, bh + 1.48, bz + Math.sin(a) * .9], [bx - Math.cos(a) * .75, bh + 1.72, bz - Math.sin(a) * .75], .11, .09, mulC(COL.bark, .7), { l: L_WOOD, n: 5, emis: .08 });
+  }
+
   B.structs.push({ soup: new Soup().merge(TG, { p: [kx, ky, oz], ao: [0, .9, .7] }), cx: kx, cy: ky, cz: oz - 2.5, kind: 'keep' });
   B.structs.push({ soup: new Soup().merge(TT, { p: [kx, ky, oz], ao: [0, 1.4, .65] }), cx: kx + bx, cy: ky, cz: oz + bz, kind: 'beaconTower' });
-  B.beacon = { x: kx + bx, y: ky + bh + 1.45, z: oz + bz };
-  B.gate = { x: kx, y: ky, z: -11.4 };
+  B.beacon = { x: kx + bx, y: ky + bh + 1.65, z: oz + bz };
+  B.gate = { x: kx, y: ky, z: B.isCoop ? -20.4 : -11.4 };
+  B.citadelDmgPts = [
+    { x: kx - 2.85, y: ky + 5.6, z: oz - .65 },
+    { x: kx + 2.85, y: ky + 5.2, z: oz - .65 },
+    { x: kx, y: ky + 4.8, z: oz - .8 },
+  ];
+}
+
+function buildCoopCaves(B) {
+  const rng = B.rng;
+  for (const lane of B.lanes) {
+    const c = lane.cave, y0 = lane.py[c.i], ox = c.x, oz = c.z, ry = -c.ang;
+    const T = new Soup(), D = new Soup();
+    const rk = (r, x, y, z, o = {}) => T.rock(r, x, y, z, mixC(COL.stoneD, COL.stone, rng() * .7), o);
+    for (const s of [-1, 1]) { rk(1.15, .1, .6, s * 2.1); rk(.95, .2, 1.7, s * 1.95); rk(.82, .2, 2.6, s * 1.65); }
+    rk(1.2, .15, 3.2, 0, { sq: .55 }); rk(.95, .25, 3.1, -.9, { sq: .6 }); rk(.95, .25, 3.1, .9, { sq: .6 });
+    T.box(2.8, .2, 3.2, -1.4, 2.7, 0, COL.black, { jit: 0 });
+    T.box(.2, 3.0, 3.2, -2.6, 1.4, 0, COL.black, { jit: 0 });
+    // Sector banner beside active spawn portal
+    if (lane.active && SLOT_COLORS[lane.id]) {
+      const sc = SLOT_COLORS[lane.id].rgb;
+      for (const s of [-1, 1]) {
+        T.seg([1.3, 0, s * 2.15], [1.35, 2.2, s * 2.2], .05, .035, COL.woodD, { l: L_WOOD });
+        T.box(.32, .32, .32, 1.35, 2.35, s * 2.2, sc, { emis: .55, jit: 0 });
+      }
+      B.fires.push({ x: ox + Math.cos(c.ang) * 1.2, y: y0 + 2.4, z: oz + Math.sin(c.ang) * 1.2, size: .38, type: 'sconce' });
+    }
+    for (const xx of [-.35, -.95, -1.55]) D.quad([xx, 0, 1.5], [xx, 0, -1.5], [xx, 2.6, -1.5], [xx, 2.6, 1.5], WHITE, L_PLAIN, 1);
+    B.structs.push({
+      soup: new Soup().merge(T, { p: [ox, y0, oz], ry, ao: null }),
+      cx: ox, cy: y0, cz: oz, kind: 'cave',
+      extras: [{ soup: new Soup().merge(D, { p: [ox, y0, oz], ry, ao: null }), mat: MAT.dark, order: 2 }],
+    });
+    lane.cave.y = y0;
+  }
+  B.cave = B.lanes[0].cave;
 }
 
 function buildCave(B) {
@@ -318,14 +463,16 @@ function buildCave(B) {
 }
 
 function scatterProps(B) {
-  const rng = B.rng, placed = [], H = B.heightAt;
+  const rng = B.rng, placed = [], H = B.heightAt, bh = B.bh || BH, sc = B.isCoop ? 1.85 : 1, keepZ = B.isCoop ? -19.5 : -10.8;
   const free = (x, z, r, roadMin = .6) => {
-    if (Math.abs(x) > BH - .7 - r || Math.abs(z) > BH - .7 - r) return false;
+    if (Math.abs(x) > bh - .7 - r || Math.abs(z) > bh - .7 - r) return false;
     if (B.dRoadAt(x, z) < ROAD_HALF + roadMin + r) return false;
     if (B.dStrAt(x, z) < 1.5 + r) return false;
     for (const p of B.pads) if (dist2(x, z, p.x, p.z) < (2.15 + r) * (2.15 + r)) return false;
-    if (Math.abs(x - B.kx) < 5.7 + r && z < -11.2 + r) return false;
-    if (x < -12.4 && Math.abs(z - B.zc) < 3.4 + r) return false;
+    if (Math.abs(x - B.kx) < 6.8 + r && z < keepZ + r) return false;
+    if (B.isCoop) {
+      for (const l of B.lanes) if (l.cave && Math.hypot(x - l.cave.x, z - l.cave.z) < 3.6 + r) return false;
+    } else if (x < -12.4 && Math.abs(z - B.zc) < 3.4 + r) return false;
     for (const q of B.ponds) if (dist2(x, z, q.x, q.z) < (q.r * 1.25 + .9 + r) * (q.r * 1.25 + .9 + r)) return false;
     for (const q of placed) if (dist2(x, z, q[0], q[1]) < (q[2] + r) * (q[2] + r)) return false;
     return true;
@@ -334,7 +481,7 @@ function scatterProps(B) {
   const slope = (x, z) => Math.abs(H(x + .5, z) - H(x - .5, z)) + Math.abs(H(x, z + .5) - H(x, z - .5));
   const find = (r, o = {}) => {
     for (let t = 0; t < 90; t++) {
-      const x = rng.range(-BH + 1, BH - 1), z = rng.range(-BH + 1, BH - 1);
+      const x = rng.range(-bh + 1, bh - 1), z = rng.range(-bh + 1, bh - 1);
       if (!free(x, z, r, o.roadMin)) continue;
       if (!o.steep && slope(x, z) > (o.maxSlope || .32)) continue;
       const dr = B.dRoadAt(x, z); if (o.near && dr > o.near) continue; if (o.far && dr < o.far) continue;
@@ -346,60 +493,63 @@ function scatterProps(B) {
   const drop = (build, r, o = {}) => { const p = o.at || find(r, o); if (!p) return null; const T = new Soup(); build(T); B.put(T, p[0], p[1], { ry: o.ry === undefined ? rng() * TAU : o.ry, s: o.s, r: o.r, dy: o.dy, ao: o.ao }); placed.push([p[0], p[1], r]); return p; };
   const beside = (smin, smax, d, r) => {
     for (let t = 0; t < 40; t++) {
-      const i = clamp(Math.round(rng.range(smin, smax) / PATH_STEP), 2, B.n - 3), side = rng.sign();
-      const x = B.px[i] - B.tz[i] * side * (ROAD_HALF + d), z = B.pz[i] + B.tx[i] * side * (ROAD_HALF + d);
-      if (free(x, z, r, d - r - .05) && slope(x, z) < .4) return [x, z, Math.atan2(B.tz[i], B.tx[i]), side];
+      const l = B.isCoop ? rng.pick(B.lanes) : B;
+      const maxS = Math.min(smax, l.L - 4);
+      const i = clamp(Math.round(rng.range(Math.min(smin, maxS - 1), maxS) / PATH_STEP), 2, l.n - 3), side = rng.sign();
+      const x = l.px[i] - l.tz[i] * side * (ROAD_HALF + d), z = l.pz[i] + l.tx[i] * side * (ROAD_HALF + d);
+      if (free(x, z, r, d - r - .05) && slope(x, z) < .4) return [x, z, Math.atan2(l.tz[i], l.tx[i]), side];
     }
     return null;
   };
   const bio = B.bio;
-  const at = (x, z, build, r, T0) => { if (Math.abs(x) > BH - .8 || Math.abs(z) > BH - .8) return; const T = T0 || new Soup(); if (!T0) build(T); B.put(T, x, z, { ry: rng() * TAU }); if (r) placed.push([x, z, r]); };
-  drop(T => PROP.towerRuin(T, rng), 2.9, { far: 3.6 });
-  drop(T => PROP.well(T, rng), 1.3, { near: 5.5, far: 2.6 });
-  drop(T => PROP.statue(T, rng), 1.2, { near: 6, far: 2.4 });
-  drop(T => PROP.ribcage(T, rng), 2.4, { far: 2.8 });
-  for (let k = 0; k < 3; k++) { const len = rng.range(4, 7); drop(T => PROP.wallRun(T, rng, len, rng.range(1.8, 3.2)), len * .5, { far: 1.6 }); }
-  { const g = find(3.2, { far: 3.4 }); if (g) {
+  const at = (x, z, build, r, T0) => { if (Math.abs(x) > bh - .8 || Math.abs(z) > bh - .8) return; const T = T0 || new Soup(); if (!T0) build(T); B.put(T, x, z, { ry: rng() * TAU }); if (r) placed.push([x, z, r]); };
+  for (let k = 0; k < Math.round(1 * sc); k++) drop(T => PROP.towerRuin(T, rng), 2.9, { far: 3.4 });
+  for (let k = 0; k < Math.round(1 * sc); k++) drop(T => PROP.well(T, rng), 1.3, { near: 5.5, far: 2.6 });
+  for (let k = 0; k < Math.round(1 * sc); k++) drop(T => PROP.statue(T, rng), 1.2, { near: 6, far: 2.4 });
+  for (let k = 0; k < Math.round(1 * sc); k++) drop(T => PROP.ribcage(T, rng), 2.4, { far: 2.8 });
+  for (let k = 0; k < Math.round(3 * sc); k++) { const len = rng.range(4, 7); drop(T => PROP.wallRun(T, rng, len, rng.range(1.8, 3.2)), len * .5, { far: 1.6 }); }
+  for (let gr = 0; gr < (B.isCoop ? 2 : 1); gr++) { const g = find(3.2, { far: 3.4 }); if (g) {
       const ry = rng() * TAU, cs = Math.cos(ry), sn = Math.sin(ry);
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { if (rng() < .2) continue; const lx = (c - 1.5) * 1.15 + rng.range(-.15, .15), lz = (r - 1) * 1.5 + rng.range(-.15, .15), T = new Soup(); PROP.grave(T, rng); B.put(T, g[0] + lx * cs + lz * sn, g[1] - lx * sn + lz * cs, { ry: ry + rng.range(-.2, .2) }); }
       for (const [lx, lz, a, len] of [[0, -2.5, 0, 4.6], [-2.8, -.2, HPI, 4.2], [2.8, .5, HPI, 3]]) { const T = new Soup(); PROP.fence(T, rng, len); B.put(T, g[0] + lx * cs + lz * sn, g[1] - lx * sn + lz * cs, { ry: ry + a }); }
       const T = new Soup(); PROP.tree(T, rng, 3.6); B.put(T, g[0] + 2.3 * cs - 2.0 * sn, g[1] - 2.3 * sn - 2.0 * cs, {});
       placed.push([g[0], g[1], 3.2]);
     } }
-  for (let k = 0; k < 2; k++) { const p = beside(10, B.L - 8, 1.25, 1.1); if (p) drop(T => PROP.cart(T, rng, k === 1), 1.1, { at: p, ry: -p[2] + rng.range(-.3, .3), r: k === 1 ? [0, -p[2] + .4, .22] : undefined }); }
-  for (let k = 0; k < 4; k++) { const p = beside(8, B.L - 6, .75, .3); if (p) { const len = rng.range(2.6, 4.2); drop(T => PROP.palisade(T, rng, len), 1.0, { at: p, ry: -p[2] }); } }
-  for (let k = 0; k < 4; k++) { const p = beside(8, B.L - 6, 1.0, .4); if (p) { const len = rng.range(2.5, 4.5); drop(T => PROP.fence(T, rng, len), 1.2, { at: p, ry: -p[2] + rng.range(-.15, .15) }); } }
-  for (let k = 0; k < 4; k++) { const p = beside(8, B.L - 5, .8, .25); if (p) drop(T => PROP.banner(T, rng, k & 1 ? COL.clothR : COL.clothB), .3, { at: p, ry: -p[2] + HPI * p[3] }); }
+  for (let k = 0; k < Math.round(2 * sc); k++) { const p = beside(10, B.L - 8, 1.25, 1.1); if (p) drop(T => PROP.cart(T, rng, (k & 1) === 1), 1.1, { at: p, ry: -p[2] + rng.range(-.3, .3), r: (k & 1) === 1 ? [0, -p[2] + .4, .22] : undefined }); }
+  for (let k = 0; k < Math.round(4 * sc); k++) { const p = beside(8, B.L - 6, .75, .3); if (p) { const len = rng.range(2.6, 4.2); drop(T => PROP.palisade(T, rng, len), 1.0, { at: p, ry: -p[2] }); } }
+  for (let k = 0; k < Math.round(4 * sc); k++) { const p = beside(8, B.L - 6, 1.0, .4); if (p) { const len = rng.range(2.5, 4.5); drop(T => PROP.fence(T, rng, len), 1.2, { at: p, ry: -p[2] + rng.range(-.15, .15) }); } }
+  for (let k = 0; k < Math.round(4 * sc); k++) { const p = beside(8, B.L - 5, .8, .25); if (p) drop(T => PROP.banner(T, rng, k & 1 ? COL.clothR : COL.clothB), .3, { at: p, ry: -p[2] + HPI * p[3] }); }
   { const p = beside(B.L * .3, B.L * .7, .8, .3); if (p) drop(T => PROP.signpost(T, rng), .3, { at: p, ry: -p[2] }); }
-  { const p = beside(12, B.L * .6, 1.3, .6); if (p) drop(T => PROP.gibbet(T, rng), .6, { at: p, ry: -p[2] + HPI }); }
+  for (let k = 0; k < (B.isCoop ? 2 : 1); k++) { const p = beside(12, B.L * .6, 1.3, .6); if (p) drop(T => PROP.gibbet(T, rng), .6, { at: p, ry: -p[2] + HPI }); }
   for (const pad of B.pads) {
-    if (rng() < .35) continue;
+    if (pad.locked || rng() < .35) continue;
     const a = rng() * TAU, x = pad.x + Math.cos(a) * 2.25, z = pad.z + Math.sin(a) * 2.25;
     if (B.dRoadAt(x, z) < ROAD_HALF + .7 || B.dStrAt(x, z) < 1.8) continue;
     const T = new Soup(); PROP.barrel(T, 0, 0, 0, 1, rng); if (rng() < .6) PROP.barrel(T, .5, 0, .15, .9, rng); if (rng() < .7) PROP.crate(T, -.1, 0, .55, .5, rng, rng()); if (rng() < .4) PROP.crate(T, -.12, .5, .55, .38, rng, rng());
     B.put(T, x, z, { ry: rng() * TAU }); placed.push([x, z, .8]);
   }
   for (let k = 0; k < 6; k++) { const x = B.lay.cave.x + rng.range(1.8, 7), z = B.zc + rng.sign() * rng.range(1.9, 5); if (free(x, z, .4, .2)) drop(T => PROP.bones(T, rng, rng.int(4, 7)), .5, { at: [x, z], ao: null }); }
-  for (let k = 0; k < 5; k++) drop(T => PROP.bones(T, rng, rng.int(3, 5)), .45, { ao: null });
-  for (let k = 0; k < 3; k++) drop(T => PROP.cairn(T, rng), .5, {});
+  for (let k = 0; k < Math.round(5 * sc); k++) drop(T => PROP.bones(T, rng, rng.int(3, 5)), .45, { ao: null });
+  for (let k = 0; k < Math.round(3 * sc); k++) drop(T => PROP.cairn(T, rng), .5, {});
   BIOME_DRESS[bio.key]({ B, rng, drop, find, beside, free, at, H, placed, slope });
   const trees = [];
-  for (const [kind, cnt, h0, h1] of bio.trees) for (let k = 0; k < cnt; k++) { const h = rng.range(h0, h1), p = drop(T => PROP[kind](T, rng, h), kind === 'tree' || kind === 'charred' ? .55 : .8, { far: 1.0, water: kind === 'palm' && k < 6 ? 5.5 : 0 }); if (p && kind === 'tree') trees.push([p, h]); }
+  for (const [kind, cnt, h0, h1] of bio.trees) for (let k = 0; k < Math.round(cnt * sc); k++) { const h = rng.range(h0, h1), p = drop(T => PROP[kind](T, rng, h), kind === 'tree' || kind === 'charred' ? .55 : .8, { far: 1.0, water: kind === 'palm' && k < 6 ? 5.5 : 0 }); if (p && kind === 'tree') trees.push([p, h]); }
   for (let k = 0; k < bio.webs && k < trees.length; k++) {
     const [p, h] = trees[k], y = H(p[0], p[1]), a = rng() * TAU, T = new Soup();
     PROP.web(T, [0, h * .42, 0], [Math.cos(a) * .9, h * .55, Math.sin(a) * .9], [Math.cos(a) * .7, h * .18, Math.sin(a) * .7]);
     B.put(T, p[0], p[1], { y, ao: null });
   }
-  for (let k = 0; k < bio.stumps; k++) drop(T => PROP.stump(T, rng), .4, {});
-  for (let k = 0; k < bio.rocks; k++) { const r = rng() < .2 ? rng.range(.6, 1.25) : rng.range(.16, .5); drop(T => T.rock(r, 0, r * .28, 0, mixC(COL.stoneD, COL.stone, rng())), r * .8, { steep: true, roadMin: .25, ao: [0, r * .6, .6] }); }
-  for (let k = 0; k < bio.tufts; k++) {
-    const x = rng.range(-BH + .8, BH - .8), z = rng.range(-BH + .8, BH - .8);
+  for (let k = 0; k < Math.round(bio.stumps * sc); k++) drop(T => PROP.stump(T, rng), .4, {});
+  for (let k = 0; k < Math.round(bio.rocks * sc); k++) { const r = rng() < .2 ? rng.range(.6, 1.25) : rng.range(.16, .5); drop(T => T.rock(r, 0, r * .28, 0, mixC(COL.stoneD, COL.stone, rng())), r * .8, { steep: true, roadMin: .25, ao: [0, r * .6, .6] }); }
+  for (let k = 0; k < Math.round(bio.tufts * sc); k++) {
+    const x = rng.range(-bh + .8, bh - .8), z = rng.range(-bh + .8, bh - .8);
     if (B.dRoadAt(x, z) < ROAD_HALF + .35 || waterD(x, z) < 1.1 || slope(x, z) > .5) continue;
-    if (Math.abs(x - B.kx) < 5.4 && z < -11.6) continue;
+    if (Math.abs(x - B.kx) < 6.4 && z < keepZ) continue;
     const T = new Soup(); PROP.tuft(T, rng); B.put(T, x, z, { ao: null, s: rng.range(.8, 1.5) });
   }
-  for (let k = 0; k < 60; k++) {
-    const i = rng.int(16, B.n - 12), side = rng.sign(), d = ROAD_HALF + rng.range(.1, .45), x = B.px[i] - B.tz[i] * side * d, z = B.pz[i] + B.tx[i] * side * d;
+  for (let k = 0; k < Math.round(60 * sc); k++) {
+    const l = B.isCoop ? rng.pick(B.lanes) : B;
+    const i = rng.int(16, l.n - 12), side = rng.sign(), d = ROAD_HALF + rng.range(.1, .45), x = l.px[i] - l.tz[i] * side * d, z = l.pz[i] + l.tx[i] * side * d;
     if (B.dStrAt(x, z) < 2.4) continue;
     const r = rng.range(.08, .17), T = new Soup(); T.rock(r, 0, r * .3, 0, mixC(COL.roadD, COL.stone, rng())); B.put(T, x, z, { ao: null });
   }

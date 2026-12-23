@@ -1,5 +1,85 @@
 const AU = (function () {
-  const api = { ready: false, muted: false, unlock: unlock, setMuted: setMuted, setPaused: setPaused, play: play, setAmbience: setAmbience, update: update };
+  const api = { ready: false, muted: false, musicMuted: false, unlock: unlock, setMuted: setMuted, setMusicMuted: setMusicMuted, setMusicMode: setMusicMode, setPaused: setPaused, play: play, setAmbience: setAmbience, update: update };
+
+  // Background MP3/WAV music manager (subdued menu & battle modes, keeps all SFX untouched)
+  const bgm = { el: null, srcNode: null, filter: null, gain: null, mode: 'menu', playing: false, lastIdx: -1, wired: false };
+  try { if (localStorage.getItem('cinderwatch.musicMuted') === '1') api.musicMuted = true; } catch (e) {}
+  function musicTracks() {
+    const list = (typeof window !== 'undefined' && window.__CW_MUSIC) || ['assets/music/twilight_ruins_voices.mp3'];
+    return list.length ? list : ['assets/music/twilight_ruins_voices.mp3'];
+  }
+  function pickTrackUrl(mode) {
+    const all = musicTracks();
+    const menuList = all.filter(u => /menu|lobby|calm|voice|голос|сумерк/i.test(u));
+    const battleList = all.filter(u => /battle|fight|war|combat|boss|бой/i.test(u));
+    const pool = mode === 'menu' ? (menuList.length ? menuList : all) : (battleList.length ? battleList : all);
+    if (pool.length === 1) return pool[0];
+    let idx = Math.floor(Math.random() * pool.length);
+    if (idx === bgm.lastIdx) idx = (idx + 1) % pool.length;
+    bgm.lastIdx = idx;
+    return pool[idx];
+  }
+  function applyBgmLevel() {
+    if (!bgm.el) return;
+    const silent = api.muted || api.musicMuted;
+    const vol = silent ? 0 : (bgm.mode === 'menu' ? 0.14 : 0.20);
+    const freq = bgm.mode === 'menu' ? 1100 : 3400;
+    if (bgm.wired && ctx && bgm.gain && bgm.filter) {
+      bgm.el.volume = 1;
+      bgm.gain.gain.setTargetAtTime(vol, ctx.currentTime, 0.45);
+      bgm.filter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.45);
+    } else {
+      bgm.el.volume = vol;
+    }
+  }
+  function startBgm(mode) {
+    if (typeof Audio === 'undefined') return;
+    if (!bgm.el) {
+      bgm.el = new Audio();
+      bgm.el.preload = 'auto';
+      bgm.el.crossOrigin = 'anonymous';
+      bgm.el.addEventListener('ended', () => { startBgm(bgm.mode); });
+    }
+    const nextUrl = pickTrackUrl(mode);
+    const sameTrack = bgm.el.src && bgm.el.src.endsWith(encodeURI(nextUrl));
+    if (!sameTrack) {
+      bgm.el.src = nextUrl;
+      bgm.el.onloadedmetadata = () => {
+        if (bgm.el.duration && bgm.el.duration > 30) {
+          // Pick a pleasant atmospheric offset when reusing a long track between menu & battle
+          bgm.el.currentTime = mode === 'menu' ? Math.random() * Math.min(40, bgm.el.duration * 0.18) : (bgm.el.duration * (0.22 + Math.random() * 0.45));
+        }
+      };
+    }
+    if (ctx && nMute && !bgm.wired && location.protocol !== 'file:') {
+      try {
+        bgm.srcNode = ctx.createMediaElementSource(bgm.el);
+        bgm.filter = flt(null, 'lowpass', mode === 'menu' ? 1100 : 3400, 0.7);
+        bgm.gain = gn(nMute, 0);
+        bgm.srcNode.connect(bgm.filter);
+        bgm.filter.connect(bgm.gain);
+        bgm.wired = true;
+      } catch (e) { bgm.wired = false; }
+    }
+    applyBgmLevel();
+    if (!api.muted && !api.musicMuted) {
+      const pr = bgm.el.play();
+      if (pr && pr.then) pr.then(() => { bgm.playing = true; }, () => {});
+    }
+  }
+  function setMusicMode(mode) {
+    const changed = bgm.mode !== mode;
+    bgm.mode = mode || 'battle';
+    if (!bgm.el || changed) startBgm(bgm.mode);
+    else applyBgmLevel();
+  }
+  function setMusicMuted(b) {
+    api.musicMuted = !!b;
+    try { localStorage.setItem('cinderwatch.musicMuted', api.musicMuted ? '1' : '0'); } catch (e) {}
+    if (api.musicMuted && bgm.el) { bgm.el.pause(); bgm.playing = false; }
+    else if (!api.musicMuted && api.ready) startBgm(bgm.mode);
+    applyBgmLevel();
+  }
 
   let ctx = null, sr = 44100;
   let nMaster = null, nMute = null, nSfx = null, nAmb = null, nMusic = null, nRevIn = null;
@@ -571,17 +651,21 @@ const AU = (function () {
     }
     if (ctx.state !== 'running' && ctx.resume) { const pr = ctx.resume(); if (pr && pr.then) pr.then(sync, () => {}); }
     sync();
+    if (!api.musicMuted && !bgm.playing) startBgm(bgm.mode);
     return api.ready;
   }
   let pausedByPage = false;
   function setPaused(b) {
     if (!ctx) return;
-    if (b && ctx.state === 'running') { pausedByPage = true; if (ctx.suspend) ctx.suspend(); }
-    else if (!b && pausedByPage) { pausedByPage = false; if (ctx.resume) { const pr = ctx.resume(); if (pr && pr.then) pr.then(sync, () => {}); } }
+    if (b && ctx.state === 'running') { pausedByPage = true; if (ctx.suspend) ctx.suspend(); if (bgm.el) bgm.el.pause(); }
+    else if (!b && pausedByPage) { pausedByPage = false; if (ctx.resume) { const pr = ctx.resume(); if (pr && pr.then) pr.then(sync, () => {}); } if (bgm.el && !api.muted && !api.musicMuted) bgm.el.play().catch(() => {}); }
   }
   function setMuted(b) {
     api.muted = !!b;
     if (ctx && nMute) nMute.gain.setTargetAtTime(api.muted ? 0 : 1, ctx.currentTime, 0.06);
+    if (api.muted && bgm.el) bgm.el.pause();
+    else if (!api.muted && !api.musicMuted && bgm.el) bgm.el.play().catch(() => {});
+    applyBgmLevel();
   }
   function setP(key, param, v, now) { if (Math.abs(v - app[key]) > 0.004) { app[key] = v; param.setTargetAtTime(v, now, 0.12); } }
   function update(dt) {
@@ -597,7 +681,7 @@ const AU = (function () {
       app.tension = cur.tension;
       bed.droneG.gain.setTargetAtTime(cur.tension * 0.1, now, 0.3);
       bed.droneLP.frequency.setTargetAtTime(280 + 220 * cur.tension, now, 0.3);
-      nMusic.gain.setTargetAtTime(0.5 + 0.15 * cur.tension, now, 0.3);
+      nMusic.gain.setTargetAtTime((bgm.playing ? 0.1 : 0.5) + 0.12 * cur.tension, now, 0.3);
     }
     bed.timer -= dt;
     if (bed.timer <= 0) {

@@ -1,5 +1,5 @@
 
-const BH = 18, CHUNK = 6, NCH = 6, CELL = 0.5, ROAD_HALF = 1.25, PATH_STEP = 0.3;
+const BH = 18, BH_COOP = 27, CHUNK = 6, NCH = 6, NCH_COOP = 9, CELL = 0.5, ROAD_HALF = 1.25, PATH_STEP = 0.3;
 
 function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
@@ -190,7 +190,194 @@ function genLayout(seed) {
   if (!best) return null;
   const { road, stream, pads } = best;
   return {
-    seed, pts: road.poly, L: road.L, cave: { x: -14.6, z: road.zc }, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
+    seed, mode: 'solo', pts: road.poly, L: road.L, cave: { x: -14.6, z: road.zc }, gate: { x: road.kx, z: -11.4 }, kx: road.kx,
     stream: stream.pts, cross: stream.cross, streamFront: stream.front, pads, mirrored: false,
+  };
+}
+
+function genCoopLayout(seed, activeFlags, boardIndex) {
+  const rng = makeRng(seed * 9137 + 41);
+  const bh = BH_COOP; // 27 -> 54x54 massive labyrinth battlefield
+  const kx = 0;
+  const active = activeFlags && activeFlags.length === 4 ? activeFlags.slice() : [true, true, true, true];
+  if (!active.some(Boolean)) active[0] = true;
+
+  // Shared fortified central approach from convergence plaza (jx, jz) to Citadel Gate (0, -20.4)
+  const jx = rng.range(-0.4, 0.4), jz = -6.2 + rng.range(-0.4, 0.4);
+  const trunkWay = [
+    [jx, jz],
+    [jx * 0.5, -10.8],
+    [kx, -15.6],
+    [kx, -20.4],
+  ];
+
+  // 3 distinct Dark Fantasy labyrinth archetypes rotating across boards
+  const arch = Math.abs((boardIndex || 0) + seed) % 3;
+  const j = (v, amp = 0.85) => v + rng.range(-amp, amp);
+  let branchWays;
+  if (arch === 0) {
+    // Archetype 0: "Четыре Ущелья" — deep hairpin switchback labyrinths in all 4 sectors
+    branchWays = [
+      // Sector 0 (North-West labyrinth)
+      [[-26.4, j(-17.8, .6)], [j(-19.5), j(-17.2)], [j(-12.5), j(-16.0)], [j(-18.8), j(-10.2)], [j(-11.2), j(-9.4)], [j(-14.6), j(-3.6)], [j(-6.6), j(-5.2)]],
+      // Sector 1 (South-West labyrinth)
+      [[-26.4, j(15.2, .6)], [j(-18.5), j(18.6)], [j(-12.2), j(13.2)], [j(-19.4), j(7.4)], [j(-11.0), j(6.4)], [j(-11.5), j(0.6)], [j(-5.2), j(-2.4)]],
+      // Sector 2 (South-East labyrinth)
+      [[j(11.8, .7), 26.4], [j(11.2), j(19.2)], [j(1.6), j(19.6)], [j(2.6), j(12.2)], [j(10.6), j(11.2)], [j(6.4), j(4.0)], [j(1.8), j(-1.6)]],
+      // Sector 3 (East labyrinth)
+      [[26.4, j(-6.8, .6)], [j(18.6), j(-13.8)], [j(12.2), j(-12.6)], [j(19.4), j(-4.8)], [j(12.4), j(-2.2)], [j(18.2), j(4.6)], [j(9.6), j(1.8)], [j(5.8), j(-4.8)]],
+    ];
+  } else if (arch === 1) {
+    // Archetype 1: "Крепостные Серпантины" — sweeping outer loops & inner bastion alleys
+    branchWays = [
+      [[-26.4, j(-6.0, .6)], [j(-20.2), j(-13.6)], [j(-13.2), j(-17.8)], [j(-11.8), j(-11.4)], [j(-16.8), j(-5.4)], [j(-8.8), j(-4.6)], [j(-4.8), j(-5.6)]],
+      [[-26.4, j(17.5, .6)], [j(-16.5), j(20.2)], [j(-8.8), j(16.8)], [j(-15.8), j(10.8)], [j(-7.8), j(8.6)], [j(-11.4), j(2.0)], [j(-4.6), j(-2.2)]],
+      [[j(15.5, .7), 26.4], [j(17.8), j(17.8)], [j(9.8), j(18.6)], [j(4.2), j(13.2)], [j(11.4), j(8.6)], [j(3.4), j(5.0)], [j(2.2), j(-1.8)]],
+      [[26.4, j(4.2, .6)], [j(20.6), j(9.2)], [j(16.2), j(2.4)], [j(20.4), j(-6.4)], [j(13.8), j(-13.4)], [j(10.2), j(-6.8)], [j(5.4), j(-5.4)]],
+    ];
+  } else {
+    // Archetype 2: "Спираль Пепла" — dramatic zigzag bastions & crossfire pockets
+    branchWays = [
+      [[-26.4, j(-15.0, .6)], [j(-18.2), j(-18.8)], [j(-15.2), j(-11.6)], [j(-9.6), j(-14.6)], [j(-9.2), j(-8.2)], [j(-14.2), j(-4.2)], [j(-5.8), j(-5.2)]],
+      [[-26.4, j(9.8, .6)], [j(-19.2), j(14.8)], [j(-13.2), j(19.0)], [j(-8.6), j(12.2)], [j(-14.6), j(5.8)], [j(-7.2), j(3.2)], [j(-4.6), j(-2.4)]],
+      [[j(4.5, .7), 26.4], [j(-1.8), j(19.6)], [j(6.6), j(15.2)], [j(13.6), j(13.6)], [j(7.8), j(7.6)], [j(1.8), j(4.6)], [j(1.8), j(-1.8)]],
+      [[26.4, j(-12.5, .6)], [j(18.2), j(-15.5)], [j(16.2), j(-8.4)], [j(21.0), j(-1.4)], [j(13.6), j(1.6)], [j(11.6), j(-6.4)], [j(5.6), j(-5.4)]],
+    ];
+  }
+
+  const lanes = [];
+  for (let li = 0; li < 4; li++) {
+    const fullWay = branchWays[li].concat(trunkWay);
+    let poly = relax(catmull(fullWay, PATH_STEP), 7);
+    poly = resample(poly, PATH_STEP);
+    poly[poly.length - 1] = [kx, -20.4];
+    const n = poly.length, L = (n - 1) * PATH_STEP;
+    let joinI = Math.floor(n * 0.72), bestD = 1e9;
+    for (let i = 0; i < n; i++) {
+      const d = Math.hypot(poly[i][0] - jx, poly[i][1] - jz);
+      if (d < bestD) { bestD = d; joinI = i; }
+    }
+    let caveI = 0;
+    for (let i = 0; i < n; i++) {
+      if (Math.abs(poly[i][0]) <= bh - 3.0 && Math.abs(poly[i][1]) <= bh - 3.0) { caveI = i; break; }
+    }
+    const cPt = poly[caveI], cNext = poly[Math.min(n - 1, caveI + 4)];
+    const cAng = Math.atan2(cNext[1] - cPt[1], cNext[0] - cPt[0]);
+    lanes.push({
+      id: li,
+      active: !!active[li],
+      poly, n, L,
+      joinI, joinS: joinI * PATH_STEP,
+      cave: { x: cPt[0], z: cPt[1], ang: cAng, i: caveI, s: Math.max(0.6, caveI * PATH_STEP) },
+    });
+  }
+
+  // Scenic river / lava stream sweeping through southern valley to cliff edge waterfall
+  const sWay = [
+    [-bh + 4.5, 22.8],
+    [-6.5, 23.6],
+    [12.5, 21.8],
+    [22.2, 16.4],
+    [bh + 0.8, 12.6],
+  ];
+  const sp = resample(catmull(sWay, 0.5), 0.5);
+  const crosses = [];
+  for (let li = 0; li < 4; li++) {
+    const poly = lanes[li].poly;
+    for (let i = 0; i < sp.length - 1; i++) {
+      for (let j2 = 4; j2 < lanes[li].joinI; j2++) {
+        const tt = segInter(sp[i], sp[i + 1], poly[j2], poly[j2 + 1]);
+        if (tt >= 0) {
+          const sx = sp[i][0] + (sp[i + 1][0] - sp[i][0]) * tt;
+          const sz = sp[i][1] + (sp[i + 1][1] - sp[i][1]) * tt;
+          if (!crosses.some(c => Math.hypot(c.x - sx, c.z - sz) < 5.0)) {
+            crosses.push({ laneIdx: li, i, j: j2, s: j2 * PATH_STEP, x: sx, z: sz });
+          }
+        }
+      }
+    }
+  }
+  const stream = { pts: sp, cross: crosses[0] || { i: 0, j: 0, s: -99, x: -99, z: -99, rel: 1.5, ra: 0 }, crosses, src: sp[0], front: false };
+
+  // Build pads:
+  // 1) EXACTLY 1 reserved Vanguard Pad per player (owner = 0..3, sharedZone = true) along the shared Citadel road!
+  // 2) 5 high-coverage labyrinth pads inside each player's own winding sector (owner = 0..3, sharedZone = false)!
+  const pads = [];
+  const allPolys = lanes.map(l => l.poly);
+  const distAnyRoad = (x, z) => {
+    let best = 1e9;
+    for (const p of allPolys) { const d = polyMinDist(p, x, z)[0]; if (d < best) best = d; }
+    return best;
+  };
+  const farPads = (x, z, dmin) => pads.every(p => dist2(p.x, p.z, x, z) > dmin * dmin);
+  const validPad = (x, z, dmin) => {
+    if (Math.abs(x) > bh - 2.4 || Math.abs(z) > bh - 2.4) return false;
+    if (Math.abs(x - kx) < 7.0 && z < -18.2) return false;
+    if (z < -21.2) return false;
+    if (distAnyRoad(x, z) < ROAD_HALF + 1.45) return false;
+    if (polyMinDist(sp, x, z)[0] < 2.8) return false;
+    for (const l of lanes) if (Math.hypot(x - l.cave.x, z - l.cave.z) < 3.6) return false;
+    return farPads(x, z, dmin);
+  };
+
+  // Dedicated 1-per-player slots along the shared central road (staggered flanking the road to the Citadel)
+  const refLane = lanes[0];
+  const sharedOrder = [
+    { owner: 0, frac: 0.16, side: -1 },
+    { owner: 3, frac: 0.28, side: 1 },
+    { owner: 1, frac: 0.56, side: -1 },
+    { owner: 2, frac: 0.68, side: 1 },
+  ];
+  for (const sh of sharedOrder) {
+    const s = lerp(refLane.joinS + 1.5, refLane.L - 3.2, sh.frac);
+    const i = clamp(Math.round(s / PATH_STEP), 2, refLane.n - 3);
+    const a = refLane.poly[i - 2], b = refLane.poly[i + 2];
+    const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+    const off = ROAD_HALF + 2.15;
+    const x = refLane.poly[i][0] + nx * off * sh.side, z = refLane.poly[i][1] + nz * off * sh.side;
+    pads.push({ x, z, s, side: sh.side, cov: 18, owner: sh.owner, laneIdx: 0, sharedZone: true });
+  }
+
+  // Up to 5 high-coverage labyrinth pads per player branch (automatically favoring inner switchback loops!)
+  for (let li = 0; li < 4; li++) {
+    const lane = lanes[li], pp = lane.poly;
+    const cand = [];
+    for (let s = lane.cave.s + 3.2; s < lane.joinS - 1.8; s += 0.9) {
+      const i = clamp(Math.round(s / PATH_STEP), 2, lane.n - 3);
+      const a = pp[i - 2], b = pp[i + 2];
+      const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, nx = -tz / tl, nz = tx / tl;
+      for (const side of [-1, 1]) {
+        for (const off of [ROAD_HALF + 1.95, ROAD_HALF + 2.5]) {
+          const x = pp[i][0] + nx * off * side, z = pp[i][1] + nz * off * side;
+          if (!validPad(x, z, 4.0)) continue;
+          let cov = 0;
+          for (let j2 = 0; j2 < lane.joinI; j2 += 2) if (dist2(x, z, pp[j2][0], pp[j2][1]) < 42) cov += PATH_STEP * 2;
+          cand.push({ x, z, s, side, cov, owner: li, laneIdx: li, sharedZone: false });
+        }
+      }
+    }
+    cand.sort((p, q) => q.cov - p.cov);
+    let added = 0;
+    // Spread across early/mid/late sections of each labyrinth + highest-coverage bends
+    for (let sec = 0; sec < 3; sec++) {
+      const s0 = lerp(lane.cave.s + 2.5, lane.joinS - 1.5, sec / 3);
+      const s1 = lerp(lane.cave.s + 2.5, lane.joinS - 1.5, (sec + 1) / 3);
+      const pick = cand.find(c => c.s >= s0 && c.s <= s1 && farPads(c.x, c.z, 4.4));
+      if (pick) { pads.push(pick); added++; }
+    }
+    for (const c of cand) {
+      if (added >= 5) break;
+      if (farPads(c.x, c.z, 4.4)) { pads.push(c); added++; }
+    }
+  }
+
+  return {
+    seed, mode: 'coop', bh, nch: NCH_COOP, arch,
+    pts: lanes[0].poly, L: lanes[0].L, lanes,
+    cave: { x: lanes[0].cave.x, z: lanes[0].cave.z },
+    gate: { x: kx, z: -20.4 }, kx,
+    junction: { x: jx, z: jz },
+    stream: stream.pts, cross: stream.cross, crosses: stream.crosses, streamFront: false,
+    pads, mirrored: false,
   };
 }

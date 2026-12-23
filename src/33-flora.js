@@ -139,7 +139,8 @@ const BIOME_DRESS = {
     const { B, rng, drop } = X;
     for (let k = 0; k < 52; k++) {
       const u = rng.int(2, B.SP.length - 2), a = B.SP[u - 1], b = B.SP[u + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, off = rng.sign() * rng.range(.95, 1.9), x = B.SP[u][0] - dz / l * off, z = B.SP[u][1] + dx / l * off;
-      if (Math.abs(x) > BH - .8 || Math.abs(z) > BH - .8 || B.dRoadAt(x, z) < ROAD_HALF + .9) continue;
+      const bh = B.bh || BH;
+      if (Math.abs(x) > bh - .8 || Math.abs(z) > bh - .8 || B.dRoadAt(x, z) < ROAD_HALF + .9) continue;
       X.at(x, z, T => PROP.reeds(T, rng), 0);
     }
     for (const q of B.ponds) {
