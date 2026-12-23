@@ -1,6 +1,6 @@
 
 const LOBBY = (() => {
-  let root = null, open = true, view = 'main', errMsg = '';
+  let root = null, open = true, view = 'main', errMsg = '', hasStarted = false, pausedByMenu = false;
   const profile = {
     name: 'Дозорный',
     avatar: 'avatar_1',
@@ -383,6 +383,7 @@ const LOBBY = (() => {
               <span class="cw-pl cw-badge">${netDot}</span>
               <button class="cw-pl cw-btn sm ${R.hd ? 'pri' : ''}" id="cw-gfx-btn" title="Переключить режим графики (HD / Пиксель)">${pxt(gfxLbl, R.hd ? '#ffe2a0' : '#efe4cd', 2)}</button>
               <button class="cw-pl cw-btn sm" id="cw-mus-btn">${ic('music', 2)}${pxt(musLbl, '#efe4cd', 2)}</button>
+              ${hasStarted ? `<button class="cw-pl cw-btn sm red" id="cw-close-menu" title="Вернуться в игру (Esc)">${pxt('X', '#ffd2c8', 2)}</button>` : ''}
             </div>
           </div>
           ${body}
@@ -408,6 +409,8 @@ const LOBBY = (() => {
     if (gBtn) gBtn.onclick = () => { setGraphicsMode(!R.hd); render(); };
     const mBtn = q('cw-mus-btn');
     if (mBtn) mBtn.onclick = () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); AU.setMusicMode(open ? 'menu' : 'battle'); render(); };
+    const clBtn = q('cw-close-menu');
+    if (clBtn) clBtn.onclick = () => closeToGame();
 
     const goMp = q('cw-go-mp');
     if (goMp) goMp.onclick = () => { AU.unlock(); AU.setMusicMode('menu'); errMsg = ''; view = 'browser'; render(); };
@@ -420,6 +423,8 @@ const LOBBY = (() => {
     const goSolo = q('cw-go-solo');
     if (goSolo) goSolo.onclick = () => {
       AU.unlock();
+      hasStarted = true;
+      pausedByMenu = false;
       open = false;
       startGameMode({ mode: 'solo', faction: profile.faction, avatar: profile.avatar, name: profile.name, biome: profile.biome });
       render();
@@ -518,11 +523,27 @@ const LOBBY = (() => {
     setTimeout(() => dismiss(false), 2900);
   }
 
+  function closeToGame() {
+    if (!hasStarted || !open) return;
+    open = false;
+    if (pausedByMenu) { G.paused = false; pausedByMenu = false; }
+    AU.setMusicMode('battle');
+    render();
+  }
+
   function init() {
     injectStyles();
     root = document.createElement('div');
     root.className = 'cw-ov';
+    root.addEventListener('click', e => { if (e.target === root && open && hasStarted) closeToGame(); });
     document.body.appendChild(root);
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && open && hasStarted && !document.getElementById('cw-splash')) {
+        e.preventDefault();
+        closeToGame();
+      }
+    });
 
     NET.on('status', () => { if (open) render(); });
     NET.on('lobbies', () => { if (open && view === 'browser') render(); });
@@ -531,6 +552,8 @@ const LOBBY = (() => {
       if (open) render();
     });
     NET.on('start', rm => {
+      hasStarted = true;
+      pausedByMenu = false;
       open = false;
       startGameMode({ mode: 'coop', room: rm, mySlot: NET.mySlotIndex() });
       render();
@@ -551,7 +574,7 @@ const LOBBY = (() => {
       NET.joinRoom(inv, { playerName: profile.name, avatar: profile.avatar, faction: profile.faction });
       view = 'room';
     }
-    if (HASH.nolobby) open = false;
+    if (HASH.nolobby) { open = false; hasStarted = true; }
     render();
     if (!HASH.nolobby && !qp.get('nosplash')) showSplash();
   }
@@ -559,7 +582,12 @@ const LOBBY = (() => {
   return {
     init, render, syncHud,
     get isOpen() { return open; },
-    show() { open = true; AU.setMusicMode('menu'); render(); },
-    hide() { open = false; render(); },
+    show() {
+      if (hasStarted && G.mode === 'solo' && !G.paused) { G.paused = true; pausedByMenu = true; }
+      open = true;
+      AU.setMusicMode('menu');
+      render();
+    },
+    hide() { closeToGame(); },
   };
 })();

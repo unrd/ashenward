@@ -1661,12 +1661,42 @@ function buildBoard(seed, index) {
     const dkx = Math.max(0, Math.abs(x - kx) - 6.6), dkz = Math.max(0, z + keepZFlat), dk = Math.hypot(dkx, dkz);
     if (dk < 2.0) h = lerp(h, keepY, smooth(2.0, .2, dk));
     const dcl = x + bh + (fbm(z * .23 + 1.7, x * .11, sd + 9, 2) - .5) * 2.6;
-    let c = isCoop ? 0 : smooth(5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(4, -15, z)) * RL[2];
+    let c = smooth(isCoop ? 5.4 : 5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(isCoop ? 10 : 4, isCoop ? -22 : -15, z)) * RL[2];
     const dbr = z + bh + (fbm(x * .23 + 5.1, z * .11, sd + 13, 2) - .5) * 2.4;
-    const c2 = smooth(4.4, 1.0, dbr) * (1.8 + 2.2 * fbm(x * .2 + 9, z * .2, sd + 15, 2)) * smooth(6.8, 9.4, Math.abs(x - kx)) * RL[2];
-    c = Math.max(c, c2) + (isCoop ? 0 : 1.5 * smooth(11, 1, Math.hypot(x + bh, z + bh)) * smooth(7, 2.5, Math.min(x + bh, z + bh)));
+    const c2 = smooth(isCoop ? 4.8 : 4.4, 1.0, dbr) * (isCoop ? (2.2 + 2.3 * fbm(x * .2 + 9, z * .2, sd + 15, 2)) : (1.8 + 2.2 * fbm(x * .2 + 9, z * .2, sd + 15, 2))) * smooth(isCoop ? 7.4 : 6.8, isCoop ? 10.6 : 9.4, Math.abs(x - kx)) * RL[2];
+    c = Math.max(c, c2) + 1.5 * smooth(isCoop ? 12 : 11, 1, Math.hypot(x + bh, z + bh)) * smooth(7, 2.5, Math.min(x + bh, z + bh));
+    if (isCoop) {
+      // Low craggy rocky outcrops cradling front South & East spawn ravines (never blocking camera view)
+      const waterClear = smooth(2.2, 4.8, ds);
+      for (const l of lanes) {
+        if (!l.cave) continue;
+        if (l.cave.z > bh - 5.5) {
+          const dsE = bh - z + (fbm(x * .24 + 3.1, z * .15, sd + 21, 2) - .5) * 1.8;
+          const along = smooth(8.5, 2.4, Math.abs(x - l.cave.x));
+          const cS = smooth(5.0, .9, dsE) * along * (2.0 + 1.25 * fbm(x * .22, z * .22, sd + 23, 2)) * RL[2] * waterClear;
+          c = Math.max(c, cS);
+        } else if (l.cave.x > bh - 5.5) {
+          const deE = bh - x + (fbm(z * .24 + 7.3, x * .15, sd + 25, 2) - .5) * 1.8;
+          const along = smooth(8.5, 2.4, Math.abs(z - l.cave.z));
+          const cE = smooth(5.0, .9, deE) * along * (2.0 + 1.25 * fbm(x * .22, z * .22, sd + 27, 2)) * RL[2] * waterClear;
+          c = Math.max(c, cE);
+        }
+      }
+    }
     if (c > .02) { const v = c / 1.2, f = Math.floor(v); c = (f + smooth(.45, .9, v - f)) * 1.2; }
     if (!isCoop && x < -12.2) c *= 1 - smooth(2.6, 1.6, Math.abs(z - zc)) * smooth(-12.2, -13.2, x);
+    if (isCoop) {
+      // Carve a natural mountain gorge entrance for each of the 4 Co-op caves
+      for (const l of lanes) {
+        if (!l.cave) continue;
+        const fx = Math.cos(l.cave.ang), fz = Math.sin(l.cave.ang);
+        const dx = x - l.cave.x, dz = z - l.cave.z;
+        const along = dx * fx + dz * fz, perp = Math.abs(-dx * fz + dz * fx);
+        if (along > -2.4 && along < 6.0 && perp < 3.4) {
+          c *= 1 - smooth(3.0, 1.45, perp) * smooth(-2.2, .1, along) * smooth(6.0, 2.2, along);
+        }
+      }
+    }
     _cl = c; return h + c;
   };
 
@@ -2408,25 +2438,65 @@ function buildKeep(B) {
 }
 
 function buildCoopCaves(B) {
-  const rng = B.rng;
+  const rng = B.rng, bh = B.bh || BH_COOP;
   for (const lane of B.lanes) {
     const c = lane.cave, y0 = lane.py[c.i], ox = c.x, oz = c.z, ry = -c.ang;
+    const isFront = c.z > bh - 6 || c.x > bh - 6;
+    const hs = isFront ? .84 : 1.0;
     const T = new Soup(), D = new Soup();
-    const rk = (r, x, y, z, o = {}) => T.rock(r, x, y, z, mixC(COL.stoneD, COL.stone, rng() * .7), o);
-    for (const s of [-1, 1]) { rk(1.15, .1, .6, s * 2.1); rk(.95, .2, 1.7, s * 1.95); rk(.82, .2, 2.6, s * 1.65); }
-    rk(1.2, .15, 3.2, 0, { sq: .55 }); rk(.95, .25, 3.1, -.9, { sq: .6 }); rk(.95, .25, 3.1, .9, { sq: .6 });
-    T.box(2.8, .2, 3.2, -1.4, 2.7, 0, COL.black, { jit: 0 });
-    T.box(.2, 3.0, 3.2, -2.6, 1.4, 0, COL.black, { jit: 0 });
-    // Sector banner beside active spawn portal
-    if (lane.active && SLOT_COLORS[lane.id]) {
-      const sc = SLOT_COLORS[lane.id].rgb;
-      for (const s of [-1, 1]) {
-        T.seg([1.3, 0, s * 2.15], [1.35, 2.2, s * 2.2], .05, .035, COL.woodD, { l: L_WOOD });
-        T.box(.32, .32, .32, 1.35, 2.35, s * 2.2, sc, { emis: .55, jit: 0 });
-      }
-      B.fires.push({ x: ox + Math.cos(c.ang) * 1.2, y: y0 + 2.4, z: oz + Math.sin(c.ang) * 1.2, size: .38, type: 'sconce' });
+    const rk = (r, x, y, z, o = {}) => T.rock(r, x, y * hs, z, mixC(COL.stoneD, COL.stone, rng() * .72), o);
+    // Natural rocky cliff arch pillars & mouth rubble (modeled on Solo buildCave, zero exposed boxes!)
+    for (const s of [-1, 1]) {
+      rk(1.3, .1, .65, s * 2.35);
+      rk(1.1, .2, 1.85, s * 2.15);
+      rk(.95, .2, 2.85, s * 1.82);
+      rk(.65, .95, .32, s * 2.1);
+      rk(.45, 1.48, .2, s * 1.9);
+      // Flanking rocky mountain walls behind the arch
+      rk(1.45, -1.25, 1.1, s * 2.25, { sq: .8 });
+      rk(1.35, -2.25, 1.4, s * 1.7, { sq: .82 });
     }
-    for (const xx of [-.35, -.95, -1.55]) D.quad([xx, 0, 1.5], [xx, 0, -1.5], [xx, 2.6, -1.5], [xx, 2.6, 1.5], WHITE, L_PLAIN, 1);
+    // Craggy stone lintel arch & organic mountain back-dome sealing the cavern from every angle
+    rk(1.35, .15, 3.55, 0, { sq: .55 });
+    rk(1.05, .25, 3.42, -1.0, { sq: .6 });
+    rk(1.05, .25, 3.42, 1.0, { sq: .6 });
+    for (let k = 0; k < 4; k++) rk(isFront ? 1.85 : 2.25, -1.15 - k * .68, (isFront ? 3.55 : 4.1) + k * .22, rng.range(-.65, .65), { sq: .58 });
+    rk(1.65, -2.4, 1.55, 0, { sq: .88 });
+    rk(1.3, -2.25, 1.15, -.95, { sq: .85 });
+    rk(1.3, -2.25, 1.15, .95, { sq: .85 });
+    // Stalactites (and frost icicles in Frost biome)
+    for (const zz of [-1.15, -.65, -.15, .4, .9, 1.2]) {
+      T.cone(.14 + rng() * .05, (.42 + rng() * .42) * hs, .3 + rng() * .18, 2.78 * hs, zz, mulC(COL.stoneL, .9), { n: 5, l: L_ROCK, r: [PI, 0, 0] });
+    }
+    if (B.bio.key === 'frost') {
+      for (let zz = -1.2; zz <= 1.21; zz += .24) {
+        const h = rng.range(.18, .62) * hs;
+        T.cone(.04 + .025 * rng(), h, .58 + rng() * .1, 2.82 * hs - h / 2, zz, COL.ice, { n: 5, r: [PI, 0, 0], rough: .14, emis: .012 });
+      }
+    }
+    // Recessed dark interior plane strictly tucked inside the boulder dome
+    T.box(.18, 2.35 * hs, 2.3, -1.75, 1.15 * hs, 0, COL.black, { jit: 0 });
+    // Dark Fantasy gorge mouth dressing: skull stakes & bones (or sealed rubble for Fog of War)
+    if (lane.active) {
+      for (const s of [-1, 1]) {
+        T.seg([1.6, 0, s * 2.35], [1.68, 1.5, s * 2.4], .055, .035, COL.woodD, { l: L_WOOD });
+        PROP.skull(T, 1.68, 1.62, s * 2.4, .16, s * .5 + 1.2);
+      }
+      const Bn = new Soup(); PROP.bones(Bn, rng, 5); T.merge(Bn, { p: [2.05, .02, 2.0], ao: null });
+      const Bn2 = new Soup(); PROP.bones(Bn2, rng, 4); T.merge(Bn2, { p: [2.25, .02, -2.05], ao: null });
+      // Warm entrance torch sconce mounted beside the gorge rock
+      const fx = ox + Math.cos(c.ang) * 1.15 - Math.sin(c.ang) * 1.95;
+      const fz = oz + Math.sin(c.ang) * 1.15 + Math.cos(c.ang) * 1.95;
+      T.seg([1.15, 0, 1.95], [1.15, 1.85, 1.95], .05, .04, COL.iron, { l: L_METAL, n: 5 });
+      T.cyl(.15, .2, 1.15, 1.92, 1.95, COL.iron, { n: 6, l: L_METAL, rt: 1.4 });
+      B.fires.push({ x: fx, y: y0 + 2.08, z: fz, size: .4, type: 'sconce' });
+    } else {
+      // Closed Fog-of-War branch: collapsed boulders choking the cave mouth
+      rk(1.1, .35, .7, -.4, { sq: .72 });
+      rk(1.0, .45, .65, .55, { sq: .75 });
+      rk(.85, .2, 1.35, .05, { sq: .68 });
+    }
+    for (const xx of [-.35, -.85, -1.35]) D.quad([xx, 0, 1.45], [xx, 0, -1.45], [xx, 2.55 * hs, -1.45], [xx, 2.55 * hs, 1.45], WHITE, L_PLAIN, 1);
     B.structs.push({
       soup: new Soup().merge(T, { p: [ox, y0, oz], ry, ao: null }),
       cx: ox, cy: y0, cz: oz, kind: 'cave',
@@ -5898,23 +5968,33 @@ const UI = (() => {
     // Co-op world markers: hover-only pad/tower ownership tooltip + Spawn-portal avatar shields
     if (G.mode === 'coop' && G.B && G.B.isCoop && (G.phase === 'play' || G.phase === 'defeat') && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
       const myS = G.mySlot || 0, ms = Math.max(2, s - 1), mLH = PX.LINE * ms;
-      // 1) Compact Heraldic Pixel Shield with Faceless Avatar + Nickname above each Spawn Portal
+      // 1) Minimalist Faceless Avatar (18px, thin colored rim) + tiny outlined Nickname (zero backing plate!)
+      const dprM = R.dpr || 1, avSzM = Math.round(18 * dprM), rim = Math.max(1, Math.round(dprM)), tSM = Math.max(1, Math.round(dprM));
       for (const lane of G.B.lanes) {
         if (!lane.cave) continue;
         const pl = G.players[lane.id], sc = SLOT_COLORS[lane.id] || SLOT_COLORS[0];
-        const p = proj(lane.cave.x, (lane.cave.y || 0) + 4.0, lane.cave.z);
+        const p = proj(lane.cave.x, (lane.cave.y || 0) + 3.6, lane.cave.z);
         if (p.x < -80 || p.x > W + 80 || p.y < -80 || p.y > H + 80) continue;
         const closed = !lane.active || !pl || pl.type === 'closed';
         const isMe = !closed && lane.id === myS;
-        const shS = Math.max(1, ms - (CAM.zoom < 0.72 ? 1 : 0));
-        const botY = drawPixelShield(c, p.x, p.y - 3 * shS, shS, closed ? '#4a433a' : sc.hex, pl ? pl.avatar : 'avatar_1', closed);
-        const lbl = closed ? 'Туман войны' : (pl.name + (isMe ? ' (Вы)' : pl.type === 'bot' ? ' [Бот]' : ''));
-        const tS = Math.max(1, ms - (CAM.zoom < 0.72 ? 1 : 0));
-        const tw2 = PX.measure(lbl) * tS, pw2 = tw2 + 6 * tS, ph2 = PX.LINE * tS + 4 * tS, px2 = Math.round(p.x - pw2 / 2), py2 = Math.round(botY + 2 * tS);
-        c.globalAlpha = closed ? .58 : .92;
-        plate(px2, py2, pw2, ph2, { bd: closed ? '#4a433a' : sc.hex, bg: COLR.bg });
-        PX.text(c, lbl, p.x, py2 + 2 * tS, tS, closed ? COLR.dim : (isMe ? COLR.amber : COLR.tx), { align: 'c' });
-        c.globalAlpha = 1;
+        const ax = Math.round(p.x - avSzM / 2), ay = Math.round(p.y - avSzM - 2 * rim);
+        c.save();
+        c.globalAlpha = closed ? .52 : .94;
+        // 1px dark outer outline + 1px player-colored border + crisp pixelated avatar
+        c.fillStyle = COLR.dark;
+        c.fillRect(ax - 2 * rim, ay - 2 * rim, avSzM + 4 * rim, avSzM + 4 * rim);
+        c.fillStyle = closed ? '#4a433a' : (isMe ? COLR.amber : sc.hex);
+        c.fillRect(ax - rim, ay - rim, avSzM + 2 * rim, avSzM + 2 * rim);
+        c.fillStyle = '#090b11';
+        c.fillRect(ax, ay, avSzM, avSzM);
+        const im = AV_IMGS[pl ? pl.avatar : 'avatar_1'];
+        if (im && im.complete && im.naturalWidth > 0) {
+          c.imageSmoothingEnabled = false;
+          c.drawImage(im, ax, ay, avSzM, avSzM);
+        }
+        const lbl = closed ? 'Туман' : (pl.name + (isMe ? ' (Вы)' : pl.type === 'bot' ? ' [Б]' : ''));
+        PX.text(c, lbl, Math.round(p.x), ay + avSzM + 3 * rim, tSM, closed ? COLR.dim : (isMe ? COLR.amber : sc.hex), { align: 'c', outline: COLR.dark });
+        c.restore();
       }
       // 2) Hover-only explicit ownership tooltip on hovered pad or tower (clean uncluttered map!)
       if (U.hover && !U.menu && G.phase === 'play') {
@@ -6046,6 +6126,7 @@ const UI = (() => {
       U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Звук выкл (M)' : 'Звук вкл (M)') : 'Вкл. звук', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
       xl += (wide ? wl : zb) + g3; }
     sq('music', xl, zb, () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); if (!AU.musicMuted) AU.setMusicMode('battle'); }, AU.musicMuted ? 'Музыка выкл' : 'Музыка вкл', label(AU.musicMuted ? 'M-' : 'M+', AU.musicMuted ? COLR.dim : COLR.amber), !AU.musicMuted); xl += zb + g3;
+    sq('gfx', xl, zb, () => { setGraphicsMode(!R.hd); sfx('uiClick', CAM.x, CAM.z, .6); }, R.hd ? 'Графика: HD (нажми для Пиксель)' : 'Графика: Пиксель (нажми для HD)', label(R.hd ? 'HD' : 'PI', R.hd ? COLR.amber : COLR.tx), R.hd); xl += zb + g3;
     let xr = Wr - 5 * s - zb; const cur = camZoomNow();
     if (nR === 3) { sq('full', xr, zb, toggleFull, 'Полный экран', corners, false); xr -= zb + g3; }
     sq('zin', xr, zb, () => camZoomBy(1.5), 'Приблизить (+)', glyph('+', cur < 2.99 ? COLR.tx : '#5a5448'), false); xr -= zb + g3;
@@ -6188,7 +6269,7 @@ const UI = (() => {
 // === 74-lobby.js ===
 
 const LOBBY = (() => {
-  let root = null, open = true, view = 'main', errMsg = '';
+  let root = null, open = true, view = 'main', errMsg = '', hasStarted = false, pausedByMenu = false;
   const profile = {
     name: 'Дозорный',
     avatar: 'avatar_1',
@@ -6571,6 +6652,7 @@ const LOBBY = (() => {
               <span class="cw-pl cw-badge">${netDot}</span>
               <button class="cw-pl cw-btn sm ${R.hd ? 'pri' : ''}" id="cw-gfx-btn" title="Переключить режим графики (HD / Пиксель)">${pxt(gfxLbl, R.hd ? '#ffe2a0' : '#efe4cd', 2)}</button>
               <button class="cw-pl cw-btn sm" id="cw-mus-btn">${ic('music', 2)}${pxt(musLbl, '#efe4cd', 2)}</button>
+              ${hasStarted ? `<button class="cw-pl cw-btn sm red" id="cw-close-menu" title="Вернуться в игру (Esc)">${pxt('X', '#ffd2c8', 2)}</button>` : ''}
             </div>
           </div>
           ${body}
@@ -6596,6 +6678,8 @@ const LOBBY = (() => {
     if (gBtn) gBtn.onclick = () => { setGraphicsMode(!R.hd); render(); };
     const mBtn = q('cw-mus-btn');
     if (mBtn) mBtn.onclick = () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); AU.setMusicMode(open ? 'menu' : 'battle'); render(); };
+    const clBtn = q('cw-close-menu');
+    if (clBtn) clBtn.onclick = () => closeToGame();
 
     const goMp = q('cw-go-mp');
     if (goMp) goMp.onclick = () => { AU.unlock(); AU.setMusicMode('menu'); errMsg = ''; view = 'browser'; render(); };
@@ -6608,6 +6692,8 @@ const LOBBY = (() => {
     const goSolo = q('cw-go-solo');
     if (goSolo) goSolo.onclick = () => {
       AU.unlock();
+      hasStarted = true;
+      pausedByMenu = false;
       open = false;
       startGameMode({ mode: 'solo', faction: profile.faction, avatar: profile.avatar, name: profile.name, biome: profile.biome });
       render();
@@ -6706,11 +6792,27 @@ const LOBBY = (() => {
     setTimeout(() => dismiss(false), 2900);
   }
 
+  function closeToGame() {
+    if (!hasStarted || !open) return;
+    open = false;
+    if (pausedByMenu) { G.paused = false; pausedByMenu = false; }
+    AU.setMusicMode('battle');
+    render();
+  }
+
   function init() {
     injectStyles();
     root = document.createElement('div');
     root.className = 'cw-ov';
+    root.addEventListener('click', e => { if (e.target === root && open && hasStarted) closeToGame(); });
     document.body.appendChild(root);
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && open && hasStarted && !document.getElementById('cw-splash')) {
+        e.preventDefault();
+        closeToGame();
+      }
+    });
 
     NET.on('status', () => { if (open) render(); });
     NET.on('lobbies', () => { if (open && view === 'browser') render(); });
@@ -6719,6 +6821,8 @@ const LOBBY = (() => {
       if (open) render();
     });
     NET.on('start', rm => {
+      hasStarted = true;
+      pausedByMenu = false;
       open = false;
       startGameMode({ mode: 'coop', room: rm, mySlot: NET.mySlotIndex() });
       render();
@@ -6739,7 +6843,7 @@ const LOBBY = (() => {
       NET.joinRoom(inv, { playerName: profile.name, avatar: profile.avatar, faction: profile.faction });
       view = 'room';
     }
-    if (HASH.nolobby) open = false;
+    if (HASH.nolobby) { open = false; hasStarted = true; }
     render();
     if (!HASH.nolobby && !qp.get('nosplash')) showSplash();
   }
@@ -6747,8 +6851,13 @@ const LOBBY = (() => {
   return {
     init, render, syncHud,
     get isOpen() { return open; },
-    show() { open = true; AU.setMusicMode('menu'); render(); },
-    hide() { open = false; render(); },
+    show() {
+      if (hasStarted && G.mode === 'solo' && !G.paused) { G.paused = true; pausedByMenu = true; }
+      open = true;
+      AU.setMusicMode('menu');
+      render();
+    },
+    hide() { closeToGame(); },
   };
 })();
 

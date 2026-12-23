@@ -179,12 +179,42 @@ function buildBoard(seed, index) {
     const dkx = Math.max(0, Math.abs(x - kx) - 6.6), dkz = Math.max(0, z + keepZFlat), dk = Math.hypot(dkx, dkz);
     if (dk < 2.0) h = lerp(h, keepY, smooth(2.0, .2, dk));
     const dcl = x + bh + (fbm(z * .23 + 1.7, x * .11, sd + 9, 2) - .5) * 2.6;
-    let c = isCoop ? 0 : smooth(5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(4, -15, z)) * RL[2];
+    let c = smooth(isCoop ? 5.4 : 5.0, 1.3, dcl) * (3.4 + 2.6 * fbm(x * .21, z * .21, sd + 11, 2) + 1.4 * smooth(isCoop ? 10 : 4, isCoop ? -22 : -15, z)) * RL[2];
     const dbr = z + bh + (fbm(x * .23 + 5.1, z * .11, sd + 13, 2) - .5) * 2.4;
-    const c2 = smooth(4.4, 1.0, dbr) * (1.8 + 2.2 * fbm(x * .2 + 9, z * .2, sd + 15, 2)) * smooth(6.8, 9.4, Math.abs(x - kx)) * RL[2];
-    c = Math.max(c, c2) + (isCoop ? 0 : 1.5 * smooth(11, 1, Math.hypot(x + bh, z + bh)) * smooth(7, 2.5, Math.min(x + bh, z + bh)));
+    const c2 = smooth(isCoop ? 4.8 : 4.4, 1.0, dbr) * (isCoop ? (2.2 + 2.3 * fbm(x * .2 + 9, z * .2, sd + 15, 2)) : (1.8 + 2.2 * fbm(x * .2 + 9, z * .2, sd + 15, 2))) * smooth(isCoop ? 7.4 : 6.8, isCoop ? 10.6 : 9.4, Math.abs(x - kx)) * RL[2];
+    c = Math.max(c, c2) + 1.5 * smooth(isCoop ? 12 : 11, 1, Math.hypot(x + bh, z + bh)) * smooth(7, 2.5, Math.min(x + bh, z + bh));
+    if (isCoop) {
+      // Low craggy rocky outcrops cradling front South & East spawn ravines (never blocking camera view)
+      const waterClear = smooth(2.2, 4.8, ds);
+      for (const l of lanes) {
+        if (!l.cave) continue;
+        if (l.cave.z > bh - 5.5) {
+          const dsE = bh - z + (fbm(x * .24 + 3.1, z * .15, sd + 21, 2) - .5) * 1.8;
+          const along = smooth(8.5, 2.4, Math.abs(x - l.cave.x));
+          const cS = smooth(5.0, .9, dsE) * along * (2.0 + 1.25 * fbm(x * .22, z * .22, sd + 23, 2)) * RL[2] * waterClear;
+          c = Math.max(c, cS);
+        } else if (l.cave.x > bh - 5.5) {
+          const deE = bh - x + (fbm(z * .24 + 7.3, x * .15, sd + 25, 2) - .5) * 1.8;
+          const along = smooth(8.5, 2.4, Math.abs(z - l.cave.z));
+          const cE = smooth(5.0, .9, deE) * along * (2.0 + 1.25 * fbm(x * .22, z * .22, sd + 27, 2)) * RL[2] * waterClear;
+          c = Math.max(c, cE);
+        }
+      }
+    }
     if (c > .02) { const v = c / 1.2, f = Math.floor(v); c = (f + smooth(.45, .9, v - f)) * 1.2; }
     if (!isCoop && x < -12.2) c *= 1 - smooth(2.6, 1.6, Math.abs(z - zc)) * smooth(-12.2, -13.2, x);
+    if (isCoop) {
+      // Carve a natural mountain gorge entrance for each of the 4 Co-op caves
+      for (const l of lanes) {
+        if (!l.cave) continue;
+        const fx = Math.cos(l.cave.ang), fz = Math.sin(l.cave.ang);
+        const dx = x - l.cave.x, dz = z - l.cave.z;
+        const along = dx * fx + dz * fz, perp = Math.abs(-dx * fz + dz * fx);
+        if (along > -2.4 && along < 6.0 && perp < 3.4) {
+          c *= 1 - smooth(3.0, 1.45, perp) * smooth(-2.2, .1, along) * smooth(6.0, 2.2, along);
+        }
+      }
+    }
     _cl = c; return h + c;
   };
 

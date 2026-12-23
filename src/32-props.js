@@ -414,25 +414,65 @@ function buildKeep(B) {
 }
 
 function buildCoopCaves(B) {
-  const rng = B.rng;
+  const rng = B.rng, bh = B.bh || BH_COOP;
   for (const lane of B.lanes) {
     const c = lane.cave, y0 = lane.py[c.i], ox = c.x, oz = c.z, ry = -c.ang;
+    const isFront = c.z > bh - 6 || c.x > bh - 6;
+    const hs = isFront ? .84 : 1.0;
     const T = new Soup(), D = new Soup();
-    const rk = (r, x, y, z, o = {}) => T.rock(r, x, y, z, mixC(COL.stoneD, COL.stone, rng() * .7), o);
-    for (const s of [-1, 1]) { rk(1.15, .1, .6, s * 2.1); rk(.95, .2, 1.7, s * 1.95); rk(.82, .2, 2.6, s * 1.65); }
-    rk(1.2, .15, 3.2, 0, { sq: .55 }); rk(.95, .25, 3.1, -.9, { sq: .6 }); rk(.95, .25, 3.1, .9, { sq: .6 });
-    T.box(2.8, .2, 3.2, -1.4, 2.7, 0, COL.black, { jit: 0 });
-    T.box(.2, 3.0, 3.2, -2.6, 1.4, 0, COL.black, { jit: 0 });
-    // Sector banner beside active spawn portal
-    if (lane.active && SLOT_COLORS[lane.id]) {
-      const sc = SLOT_COLORS[lane.id].rgb;
-      for (const s of [-1, 1]) {
-        T.seg([1.3, 0, s * 2.15], [1.35, 2.2, s * 2.2], .05, .035, COL.woodD, { l: L_WOOD });
-        T.box(.32, .32, .32, 1.35, 2.35, s * 2.2, sc, { emis: .55, jit: 0 });
-      }
-      B.fires.push({ x: ox + Math.cos(c.ang) * 1.2, y: y0 + 2.4, z: oz + Math.sin(c.ang) * 1.2, size: .38, type: 'sconce' });
+    const rk = (r, x, y, z, o = {}) => T.rock(r, x, y * hs, z, mixC(COL.stoneD, COL.stone, rng() * .72), o);
+    // Natural rocky cliff arch pillars & mouth rubble (modeled on Solo buildCave, zero exposed boxes!)
+    for (const s of [-1, 1]) {
+      rk(1.3, .1, .65, s * 2.35);
+      rk(1.1, .2, 1.85, s * 2.15);
+      rk(.95, .2, 2.85, s * 1.82);
+      rk(.65, .95, .32, s * 2.1);
+      rk(.45, 1.48, .2, s * 1.9);
+      // Flanking rocky mountain walls behind the arch
+      rk(1.45, -1.25, 1.1, s * 2.25, { sq: .8 });
+      rk(1.35, -2.25, 1.4, s * 1.7, { sq: .82 });
     }
-    for (const xx of [-.35, -.95, -1.55]) D.quad([xx, 0, 1.5], [xx, 0, -1.5], [xx, 2.6, -1.5], [xx, 2.6, 1.5], WHITE, L_PLAIN, 1);
+    // Craggy stone lintel arch & organic mountain back-dome sealing the cavern from every angle
+    rk(1.35, .15, 3.55, 0, { sq: .55 });
+    rk(1.05, .25, 3.42, -1.0, { sq: .6 });
+    rk(1.05, .25, 3.42, 1.0, { sq: .6 });
+    for (let k = 0; k < 4; k++) rk(isFront ? 1.85 : 2.25, -1.15 - k * .68, (isFront ? 3.55 : 4.1) + k * .22, rng.range(-.65, .65), { sq: .58 });
+    rk(1.65, -2.4, 1.55, 0, { sq: .88 });
+    rk(1.3, -2.25, 1.15, -.95, { sq: .85 });
+    rk(1.3, -2.25, 1.15, .95, { sq: .85 });
+    // Stalactites (and frost icicles in Frost biome)
+    for (const zz of [-1.15, -.65, -.15, .4, .9, 1.2]) {
+      T.cone(.14 + rng() * .05, (.42 + rng() * .42) * hs, .3 + rng() * .18, 2.78 * hs, zz, mulC(COL.stoneL, .9), { n: 5, l: L_ROCK, r: [PI, 0, 0] });
+    }
+    if (B.bio.key === 'frost') {
+      for (let zz = -1.2; zz <= 1.21; zz += .24) {
+        const h = rng.range(.18, .62) * hs;
+        T.cone(.04 + .025 * rng(), h, .58 + rng() * .1, 2.82 * hs - h / 2, zz, COL.ice, { n: 5, r: [PI, 0, 0], rough: .14, emis: .012 });
+      }
+    }
+    // Recessed dark interior plane strictly tucked inside the boulder dome
+    T.box(.18, 2.35 * hs, 2.3, -1.75, 1.15 * hs, 0, COL.black, { jit: 0 });
+    // Dark Fantasy gorge mouth dressing: skull stakes & bones (or sealed rubble for Fog of War)
+    if (lane.active) {
+      for (const s of [-1, 1]) {
+        T.seg([1.6, 0, s * 2.35], [1.68, 1.5, s * 2.4], .055, .035, COL.woodD, { l: L_WOOD });
+        PROP.skull(T, 1.68, 1.62, s * 2.4, .16, s * .5 + 1.2);
+      }
+      const Bn = new Soup(); PROP.bones(Bn, rng, 5); T.merge(Bn, { p: [2.05, .02, 2.0], ao: null });
+      const Bn2 = new Soup(); PROP.bones(Bn2, rng, 4); T.merge(Bn2, { p: [2.25, .02, -2.05], ao: null });
+      // Warm entrance torch sconce mounted beside the gorge rock
+      const fx = ox + Math.cos(c.ang) * 1.15 - Math.sin(c.ang) * 1.95;
+      const fz = oz + Math.sin(c.ang) * 1.15 + Math.cos(c.ang) * 1.95;
+      T.seg([1.15, 0, 1.95], [1.15, 1.85, 1.95], .05, .04, COL.iron, { l: L_METAL, n: 5 });
+      T.cyl(.15, .2, 1.15, 1.92, 1.95, COL.iron, { n: 6, l: L_METAL, rt: 1.4 });
+      B.fires.push({ x: fx, y: y0 + 2.08, z: fz, size: .4, type: 'sconce' });
+    } else {
+      // Closed Fog-of-War branch: collapsed boulders choking the cave mouth
+      rk(1.1, .35, .7, -.4, { sq: .72 });
+      rk(1.0, .45, .65, .55, { sq: .75 });
+      rk(.85, .2, 1.35, .05, { sq: .68 });
+    }
+    for (const xx of [-.35, -.85, -1.35]) D.quad([xx, 0, 1.45], [xx, 0, -1.45], [xx, 2.55 * hs, -1.45], [xx, 2.55 * hs, 1.45], WHITE, L_PLAIN, 1);
     B.structs.push({
       soup: new Soup().merge(T, { p: [ox, y0, oz], ry, ao: null }),
       cx: ox, cy: y0, cz: oz, kind: 'cave',

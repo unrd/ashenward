@@ -301,23 +301,33 @@ const UI = (() => {
     // Co-op world markers: hover-only pad/tower ownership tooltip + Spawn-portal avatar shields
     if (G.mode === 'coop' && G.B && G.B.isCoop && (G.phase === 'play' || G.phase === 'defeat') && !(typeof LOBBY !== 'undefined' && LOBBY.isOpen)) {
       const myS = G.mySlot || 0, ms = Math.max(2, s - 1), mLH = PX.LINE * ms;
-      // 1) Compact Heraldic Pixel Shield with Faceless Avatar + Nickname above each Spawn Portal
+      // 1) Minimalist Faceless Avatar (18px, thin colored rim) + tiny outlined Nickname (zero backing plate!)
+      const dprM = R.dpr || 1, avSzM = Math.round(18 * dprM), rim = Math.max(1, Math.round(dprM)), tSM = Math.max(1, Math.round(dprM));
       for (const lane of G.B.lanes) {
         if (!lane.cave) continue;
         const pl = G.players[lane.id], sc = SLOT_COLORS[lane.id] || SLOT_COLORS[0];
-        const p = proj(lane.cave.x, (lane.cave.y || 0) + 4.0, lane.cave.z);
+        const p = proj(lane.cave.x, (lane.cave.y || 0) + 3.6, lane.cave.z);
         if (p.x < -80 || p.x > W + 80 || p.y < -80 || p.y > H + 80) continue;
         const closed = !lane.active || !pl || pl.type === 'closed';
         const isMe = !closed && lane.id === myS;
-        const shS = Math.max(1, ms - (CAM.zoom < 0.72 ? 1 : 0));
-        const botY = drawPixelShield(c, p.x, p.y - 3 * shS, shS, closed ? '#4a433a' : sc.hex, pl ? pl.avatar : 'avatar_1', closed);
-        const lbl = closed ? 'Туман войны' : (pl.name + (isMe ? ' (Вы)' : pl.type === 'bot' ? ' [Бот]' : ''));
-        const tS = Math.max(1, ms - (CAM.zoom < 0.72 ? 1 : 0));
-        const tw2 = PX.measure(lbl) * tS, pw2 = tw2 + 6 * tS, ph2 = PX.LINE * tS + 4 * tS, px2 = Math.round(p.x - pw2 / 2), py2 = Math.round(botY + 2 * tS);
-        c.globalAlpha = closed ? .58 : .92;
-        plate(px2, py2, pw2, ph2, { bd: closed ? '#4a433a' : sc.hex, bg: COLR.bg });
-        PX.text(c, lbl, p.x, py2 + 2 * tS, tS, closed ? COLR.dim : (isMe ? COLR.amber : COLR.tx), { align: 'c' });
-        c.globalAlpha = 1;
+        const ax = Math.round(p.x - avSzM / 2), ay = Math.round(p.y - avSzM - 2 * rim);
+        c.save();
+        c.globalAlpha = closed ? .52 : .94;
+        // 1px dark outer outline + 1px player-colored border + crisp pixelated avatar
+        c.fillStyle = COLR.dark;
+        c.fillRect(ax - 2 * rim, ay - 2 * rim, avSzM + 4 * rim, avSzM + 4 * rim);
+        c.fillStyle = closed ? '#4a433a' : (isMe ? COLR.amber : sc.hex);
+        c.fillRect(ax - rim, ay - rim, avSzM + 2 * rim, avSzM + 2 * rim);
+        c.fillStyle = '#090b11';
+        c.fillRect(ax, ay, avSzM, avSzM);
+        const im = AV_IMGS[pl ? pl.avatar : 'avatar_1'];
+        if (im && im.complete && im.naturalWidth > 0) {
+          c.imageSmoothingEnabled = false;
+          c.drawImage(im, ax, ay, avSzM, avSzM);
+        }
+        const lbl = closed ? 'Туман' : (pl.name + (isMe ? ' (Вы)' : pl.type === 'bot' ? ' [Б]' : ''));
+        PX.text(c, lbl, Math.round(p.x), ay + avSzM + 3 * rim, tSM, closed ? COLR.dim : (isMe ? COLR.amber : sc.hex), { align: 'c', outline: COLR.dark });
+        c.restore();
       }
       // 2) Hover-only explicit ownership tooltip on hovered pad or tower (clean uncluttered map!)
       if (U.hover && !U.menu && G.phase === 'play') {
@@ -449,6 +459,7 @@ const UI = (() => {
       U.soundRect = sq('sound', xl, wide ? wl : zb, soundTap, AU.ready ? (AU.muted ? 'Звук выкл (M)' : 'Звук вкл (M)') : 'Вкл. звук', (x, y) => { if (wide) { PX.icon(c, icn, x + pad, y + Math.round((zb - ih2 * s) / 2), s, .85); text(lbl, x + pad + iw2 * s + 3 * s, y + Math.round((zb - LH) / 2) + s, COLR.tx); } else PX.icon(c, icn, x + Math.round((zb - iw2 * k) / 2), y + Math.round((zb - ih2 * k) / 2), k, AU.ready ? 1 : .8); }, !AU.ready);
       xl += (wide ? wl : zb) + g3; }
     sq('music', xl, zb, () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); if (!AU.musicMuted) AU.setMusicMode('battle'); }, AU.musicMuted ? 'Музыка выкл' : 'Музыка вкл', label(AU.musicMuted ? 'M-' : 'M+', AU.musicMuted ? COLR.dim : COLR.amber), !AU.musicMuted); xl += zb + g3;
+    sq('gfx', xl, zb, () => { setGraphicsMode(!R.hd); sfx('uiClick', CAM.x, CAM.z, .6); }, R.hd ? 'Графика: HD (нажми для Пиксель)' : 'Графика: Пиксель (нажми для HD)', label(R.hd ? 'HD' : 'PI', R.hd ? COLR.amber : COLR.tx), R.hd); xl += zb + g3;
     let xr = Wr - 5 * s - zb; const cur = camZoomNow();
     if (nR === 3) { sq('full', xr, zb, toggleFull, 'Полный экран', corners, false); xr -= zb + g3; }
     sq('zin', xr, zb, () => camZoomBy(1.5), 'Приблизить (+)', glyph('+', cur < 2.99 ? COLR.tx : '#5a5448'), false); xr -= zb + g3;
