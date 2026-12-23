@@ -218,6 +218,7 @@ const LOBBY = (() => {
       ? `<span class="cw-dot on"></span>${pxt('Онлайн', '#9fd08a', 2)}`
       : `<span class="cw-dot loc"></span>${pxt('Локально', '#e8b04a', 2)}`;
     const musLbl = AU.musicMuted ? 'Музыка: Выкл' : 'Музыка: Вкл';
+    const gfxLbl = R.hd ? 'HD' : 'Пиксель';
 
     let body = '';
     if (view === 'main') {
@@ -380,6 +381,7 @@ const LOBBY = (() => {
             </div>
             <div class="cw-row">
               <span class="cw-pl cw-badge">${netDot}</span>
+              <button class="cw-pl cw-btn sm ${R.hd ? 'pri' : ''}" id="cw-gfx-btn" title="Переключить режим графики (HD / Пиксель)">${pxt(gfxLbl, R.hd ? '#ffe2a0' : '#efe4cd', 2)}</button>
               <button class="cw-pl cw-btn sm" id="cw-mus-btn">${ic('music', 2)}${pxt(musLbl, '#efe4cd', 2)}</button>
             </div>
           </div>
@@ -402,6 +404,8 @@ const LOBBY = (() => {
       AU.unlock(); AU.setMusicMode('menu');
       profile.faction = el.dataset.fac; saveProfile(); render();
     });
+    const gBtn = q('cw-gfx-btn');
+    if (gBtn) gBtn.onclick = () => { setGraphicsMode(!R.hd); render(); };
     const mBtn = q('cw-mus-btn');
     if (mBtn) mBtn.onclick = () => { AU.unlock(); AU.setMusicMuted(!AU.musicMuted); AU.setMusicMode(open ? 'menu' : 'battle'); render(); };
 

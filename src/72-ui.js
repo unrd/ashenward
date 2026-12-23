@@ -288,7 +288,7 @@ const UI = (() => {
   function draw() {
     const c = U.ctx, s = U.s, W = R.dw, H = R.dh, pad = 5 * s, LH = PX.LINE * s;
     c.clearRect(0, 0, W, H); U.btns.length = 0; let hot = null;
-    const pix = Math.max(1, Math.round(R.dh / R.ih));
+    const pix = Math.max(2, Math.round(R.dh / Math.min(R.ih, 480)));
     for (const b of G.hbars) {
       const p = proj(b.x, b.y, b.z), w = (b.boss ? 34 : b.man ? 8 : 9) * pix, h = (b.boss ? 2 : 1) * pix, x = Math.round(p.x - w / 2), y = Math.round(p.y);
       if (x < -w || x > W || y < 0 || y > H) continue;

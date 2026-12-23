@@ -157,7 +157,7 @@ function step(rdt) {
   if (AU.ready) { let lit = 0; for (const t of G.towers) if (t.alive && t.em.on > .5 && t.kind !== 'spire') lit++; AU.setAmbience(sat((.3 + lit * .06) * LT.beaconOn + .05), sat((G.phase === 'play' ? .5 : .85) * B.bio.wind), G.bossAlive && G.phase === 'play' ? 1 : 0); AU.update(rdt); }
 }
 
-let _last = 0, _acc = 0, _frames = 0, _slow = 0, _fast = 0, _hold = 0, _back = 12;
+let _last = 0, _acc = 0, _frames = 0, _slow = 0, _fast = 0, _hold = 0, _back = 12, _grace = 4;
 function frame(now) {
   requestAnimationFrame(frame);
   if (now - _last < 10.5) return;
@@ -165,16 +165,19 @@ function frame(now) {
   if (G.paused) { updateCamera(rdt); UI.update(rdt); } else for (let i = 0; i < G.speed; i++) step(rdt);
   R.fade = Math.min(1, R.fade + rdt * 1.6);
   applyCamera(); renderFrame(); UI.draw();
+  const inMenu = (typeof LOBBY !== 'undefined' && LOBBY.isOpen) || !!document.getElementById('cw-splash');
+  if (inMenu) { _acc = 0; _frames = 0; _slow = 0; _grace = Math.max(_grace, 3); return; }
+  if (_grace > 0) { _grace -= rdt; _acc = 0; _frames = 0; _slow = 0; return; }
   if (document.hidden || raw > .25) { _acc = 0; _frames = 0; return; }
   _acc += raw; _frames++;
   if (_acc >= 2) {
     const ms = _acc / _frames * 1000;
     R.fpsText = (1000 / ms).toFixed(0) + ' fps  ' + R.iw + 'x' + R.ih + '  calls ' + R.renderer.info.render.calls + '  mons ' + G.mons.length;
-    if (ms > 22.5) { _slow++; _fast = 0; } else { _slow = 0; _fast = ms < 18.6 ? _fast + 1 : 0; }
+    if (ms > 24.5) { _slow++; _fast = 0; } else { _slow = 0; _fast = ms < 18.6 ? _fast + 1 : 0; }
     _hold -= _acc;
     if (!HASH.noscale) {
-      if (_slow >= 3 && R.quality <= .55 && !R.lite) { R.lite = 1; _slow = 0; LT.moon.shadow.mapSize.set(1024, 1024); if (LT.moon.shadow.map) { LT.moon.shadow.map.dispose(); LT.moon.shadow.map = null; } }
-      if (_slow >= 2 && R.quality > .55) { R.quality = Math.max(.55, R.quality - .15); resizeRenderer(); _slow = 0; _hold = _back; _back = Math.min(480, _back * 2); }
+      if (_slow >= 3 && R.quality <= .65 && !R.lite) { R.lite = 1; _slow = 0; LT.moon.shadow.mapSize.set(1024, 1024); if (LT.moon.shadow.map) { LT.moon.shadow.map.dispose(); LT.moon.shadow.map = null; } }
+      if (_slow >= 3 && R.quality > .65) { R.quality = Math.max(.65, R.quality - .15); resizeRenderer(); _slow = 0; _hold = _back; _back = Math.min(120, _back * 2); }
       else if (_fast >= 3 && R.quality < 1 && _hold <= 0) { R.quality = Math.min(1, R.quality + .15); resizeRenderer(); _fast = 0; }
     }
     _acc = 0; _frames = 0;
@@ -217,6 +220,8 @@ function startGameMode(cfg) {
   const B = G.B = buildBoard(G.boardSeed++, G.boardIndex++);
   R.scene.add(B.group); activateBoard(B, true);
   beginBattle(true);
+  if (R.quality < 1 || R.lite) { R.quality = 1; R.lite = 0; resizeRenderer(); }
+  _slow = 0; _fast = 0; _acc = 0; _frames = 0; _hold = 0; _back = 12; _grace = 4; R.fade = 1;
   CAM.man = false; CAM.za = null; UI.titleT = 0;
   AU.setMusicMode('battle');
   if (typeof LOBBY !== 'undefined') LOBBY.syncHud();
@@ -252,6 +257,8 @@ function boot() {
   if (HASH.phase) setPhase(HASH.phase);
   if (HASH.cam) { const c = HASH.cam.split(',').map(Number); window.__cw.lock = c; }
   const ld = document.getElementById('load'); if (ld) ld.remove();
+  // Pre-compile WebGL shaders & render targets while menu/splash is showing
+  applyCamera(); renderFrame();
   if (typeof LOBBY !== 'undefined') LOBBY.init();
   if (HASH.manual) return;
   _last = performance.now();
