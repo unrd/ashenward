@@ -1,6 +1,6 @@
 
 const LOBBY = (() => {
-  let root = null, open = true, view = 'home', errMsg = '', hasStarted = false, pausedByMenu = false;
+  let root = null, open = true, view = 'home', errMsg = '', hasStarted = false, pausedByMenu = false, inviteCode = '';
   const profile = {
     name: 'Дозорный',
     avatar: 'avatar_1',
@@ -282,7 +282,9 @@ const LOBBY = (() => {
 
     const netDot = NET.connected
       ? `<span class="cw-dot on"></span>${pxt('Онлайн', '#9fd08a', 2)}`
-      : `<span class="cw-dot loc"></span>${pxt('Локально', '#e8b04a', 2)}`;
+      : (NET.connecting
+        ? `<span class="cw-dot loc"></span>${pxt('Подключение...', '#e8b04a', 2)}`
+        : `<span class="cw-dot loc"></span>${pxt('Локально', '#e8b04a', 2)}`);
     const ambLbl = AU.musicMuted ? 'Эмбиент: Выкл' : 'Эмбиент: Вкл';
     const gfxLbl = R.hd ? 'HD' : 'Пиксель';
     const myFac = getFaction(profile.faction);
@@ -355,6 +357,31 @@ const LOBBY = (() => {
           <button class="cw-pl cw-btn pri" id="cw-start-solo">${ic('flame', 2)}${pxt('Начать осаду', '#ffe2a0', 2)}</button>
         </div>
       `;
+    } else if (view === 'invite_join') {
+      panelCls = 'med';
+      const avHtml = AVATARS.map(a => `<div class="cw-pl cw-av ${profile.avatar === a.id ? 'sel' : ''}" data-av="${a.id}" title="${esc(a.name)}"><img src="${a.img}" alt=""></div>`).join('');
+      const facBtns = FACTION_LIST.map(fk => {
+        const f = FACTIONS[fk], sel = profile.faction === fk;
+        return `<button class="cw-pl cw-btn sm ${sel ? 'pri' : ''}" data-fac="${fk}">${pxt(f.name.split(' ')[0], sel ? '#ffe2a0' : f.colorHex, 2)}</button>`;
+      }).join('');
+      content = `
+        ${renderSubHeader('Вход в комнату · ' + inviteCode, 'home')}
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-lbl">${pxt('Ваш никнейм', '#a79e8a', 2, '')}</div>
+          <input id="cw-nick" class="cw-pl cw-inp" maxlength="16" value="${esc(profile.name)}" placeholder="Введите ваш ник">
+          <div class="cw-lbl" style="margin-top:10px">${pxt('Безликий облик (аватарка)', '#a79e8a', 2, '')}</div>
+          <div class="cw-avatars">${avHtml}</div>
+          <div class="cw-lbl" style="margin-top:10px">${pxt('Фракция', '#a79e8a', 2, '')}</div>
+          <div class="cw-row" style="margin-top:4px">${facBtns}</div>
+          <div class="cw-lbl" style="margin-top:10px">${pxt('Пароль (если комната закрытая)', '#a79e8a', 2, '')}</div>
+          <input id="cw-inv-pass" class="cw-pl cw-inp" maxlength="16" placeholder="Необязательно">
+          ${errMsg ? `<div style="margin-top:6px;line-height:0">${pxt(errMsg, '#e5553c', 2)}</div>` : ''}
+        </div>
+        <div class="cw-foot">
+          <span class="cw-pl cw-badge" id="cw-net-badge">${netDot}</span>
+          <button class="cw-pl cw-btn pri" id="cw-inv-go">${ic('banner', 2)}${pxt('Войти в комнату', '#ffe2a0', 2)}</button>
+        </div>
+      `;
     } else if (view === 'coop_hub') {
       const list = NET.listLobbies();
       const rows = list.length ? list.map(r => {
@@ -374,13 +401,28 @@ const LOBBY = (() => {
 
       content = `
         ${renderSubHeader('Кооп / Мультиплеер (1–4)', 'home')}
+        <div class="cw-pl cw-box cw-sec">
+          <div class="cw-row" style="justify-content:space-between">
+            <div class="cw-row" style="flex:1;min-width:220px">
+              <img class="av" id="cw-mp-av" src="assets/art/${esc(profile.avatar)}.png" style="width:36px;height:36px;image-rendering:pixelated;outline:2px solid #0b0d14;cursor:pointer" title="Сменить аватарку" alt="">
+              <input id="cw-nick" class="cw-pl cw-inp" style="flex:1;min-width:130px;max-width:210px" maxlength="16" value="${esc(profile.name)}" placeholder="Ваш никнейм">
+            </div>
+            <div class="cw-row">
+              <button class="cw-pl cw-btn sm" id="cw-mp-fac" title="Сменить фракцию">${pxt(myFac.name.split(' ')[0], myFac.colorHex, 2)}</button>
+              <button class="cw-pl cw-btn sm" data-nav="profile">${pxt('Профиль', '#a79e8a', 2)}</button>
+            </div>
+          </div>
+        </div>
         <div class="cw-coop-top">
           <button class="cw-pl cw-btn pri lg" id="cw-go-bot">${ic('guard', 2)}${pxt('Быстрый Кооп с ботами', '#ffe2a0', 2)}</button>
           <button class="cw-pl cw-btn lg" data-nav="create_room">${ic('banner', 2)}${pxt('Создать сетевую комнату', '#efe4cd', 2)}</button>
         </div>
         <div class="cw-pl cw-box cw-sec">
-          <div class="cw-sec-h">${ic('banner', 2)}${pxt('Открытые комнаты', '#e8b04a', 2)}</div>
-          <div class="cw-room-list">${rows}</div>
+          <div class="cw-row" style="justify-content:space-between;margin-bottom:8px">
+            <div class="cw-sec-h" style="margin-bottom:0">${ic('banner', 2)}${pxt('Открытые комнаты', '#e8b04a', 2)}</div>
+            <button class="cw-pl cw-btn sm" id="cw-refresh-rooms">${pxt('Обновить', '#efe4cd', 2)}</button>
+          </div>
+          <div class="cw-room-list" id="cw-room-list-box">${rows}</div>
           <div style="margin-top:10px;border-top:2px solid #2e261d;padding-top:10px">
             <div class="cw-row">
               ${pxt('По коду:', '#a79e8a', 2, '')}
@@ -393,7 +435,7 @@ const LOBBY = (() => {
         </div>
         <div class="cw-foot">
           <button class="cw-pl cw-btn" data-nav="home">${pxt('← Назад', '#efe4cd', 2)}</button>
-          <span class="cw-pl cw-badge">${netDot}</span>
+          <span class="cw-pl cw-badge" id="cw-net-badge">${netDot}</span>
         </div>
       `;
     } else if (view === 'create_room') {
@@ -480,7 +522,7 @@ const LOBBY = (() => {
       content = `
         ${renderSubHeader(rm.name + ' · Код: ' + rm.code, null)}
         <div class="cw-row" style="justify-content:space-between;margin-bottom:10px">
-          <div style="line-height:0">${pxt('Общая Цитадель · Туман на пустых ветках · Бедствия по волнам', '#a79e8a', 2, '')}</div>
+          <div style="line-height:0">${pxt(!rm.isHost && !rm.joined ? 'Подключение к хосту комнаты...' : 'Общая Цитадель · Туман на пустых ветках · Бедствия по волнам', !rm.isHost && !rm.joined ? '#e8b04a' : '#a79e8a', 2, '')}</div>
           <div class="cw-row">
             <button class="cw-pl cw-btn sm" id="cw-copy-link">${ic('hand', 2)}${pxt('Ссылка', '#efe4cd', 2)}</button>
             <button class="cw-pl cw-btn sm red" id="cw-leave-room">${pxt('Выйти', '#ffb4a4', 2)}</button>
@@ -519,11 +561,32 @@ const LOBBY = (() => {
       AU.unlock(); AU.setMusicMode('menu');
       errMsg = '';
       view = el.dataset.nav;
+      if (view === 'coop_hub') NET.requestLobbies();
       render();
     });
 
     const nick = q('cw-nick');
     if (nick) nick.oninput = () => { profile.name = nick.value.trim() || 'Дозорный'; saveProfile(); };
+    const mpAv = q('cw-mp-av');
+    if (mpAv) mpAv.onclick = () => {
+      const i = AVATARS.findIndex(a => a.id === profile.avatar);
+      profile.avatar = AVATARS[(i + 1) % AVATARS.length].id; saveProfile(); render();
+    };
+    const mpFac = q('cw-mp-fac');
+    if (mpFac) mpFac.onclick = () => {
+      const i = FACTION_LIST.indexOf(profile.faction);
+      profile.faction = FACTION_LIST[(i + 1) % FACTION_LIST.length]; saveProfile(); render();
+    };
+    const refBtn = q('cw-refresh-rooms');
+    if (refBtn) refBtn.onclick = () => { NET.requestLobbies(); render(); };
+    const invGo = q('cw-inv-go');
+    if (invGo) invGo.onclick = () => {
+      AU.unlock();
+      const pass = q('cw-inv-pass') ? q('cw-inv-pass').value.trim() : '';
+      errMsg = '';
+      NET.joinRoom(inviteCode, { playerName: profile.name, avatar: profile.avatar, faction: profile.faction, password: pass });
+      view = 'room'; render();
+    };
     root.querySelectorAll('[data-av]').forEach(el => el.onclick = () => {
       AU.unlock(); AU.setMusicMode('menu');
       profile.avatar = el.dataset.av; saveProfile(); render();
@@ -680,11 +743,22 @@ const LOBBY = (() => {
       }
     });
 
-    NET.on('status', () => { if (open) render(); });
-    NET.on('lobbies', () => { if (open && view === 'coop_hub') render(); });
+    const isTyping = () => document.activeElement && root && root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    NET.on('status', () => {
+      if (!open) return;
+      if (isTyping()) {
+        const b = root.querySelector('#cw-net-badge');
+        if (b) b.innerHTML = NET.connected
+          ? `<span class="cw-dot on"></span>${pxt('Онлайн', '#9fd08a', 2)}`
+          : (NET.connecting ? `<span class="cw-dot loc"></span>${pxt('Подключение...', '#e8b04a', 2)}` : `<span class="cw-dot loc"></span>${pxt('Локально', '#e8b04a', 2)}`);
+        return;
+      }
+      render();
+    });
+    NET.on('lobbies', () => { if (open && view === 'coop_hub' && !isTyping()) render(); });
     NET.on('room', r => {
       if (r && r.error) { errMsg = r.error; view = 'coop_hub'; }
-      if (open) render();
+      if (open && !isTyping()) render();
     });
     NET.on('start', rm => {
       hasStarted = true;
@@ -706,8 +780,8 @@ const LOBBY = (() => {
     const qp = new URLSearchParams(location.search);
     const inv = qp.get('room');
     if (inv) {
-      NET.joinRoom(inv, { playerName: profile.name, avatar: profile.avatar, faction: profile.faction });
-      view = 'room';
+      inviteCode = String(inv).trim().toUpperCase();
+      view = 'invite_join';
     }
     if (HASH.nolobby) { open = false; hasStarted = true; }
     render();
