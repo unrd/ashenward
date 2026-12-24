@@ -7166,14 +7166,17 @@ const AU = (function () {
   function applyBgmLevel() {
     if (!bgm.el) return;
     const silent = api.muted || api.musicMuted;
-    const vol = silent ? 0 : (bgm.mode === 'menu' ? 0.14 : 0.20);
-    const freq = bgm.mode === 'menu' ? 1100 : 3400;
+    const vol = silent ? 0 : (bgm.mode === 'menu' ? 0.42 : 0.58);
+    const freq = bgm.mode === 'menu' ? 2800 : 12000;
     if (bgm.wired && ctx && bgm.gain && bgm.filter) {
       bgm.el.volume = 1;
-      bgm.gain.gain.setTargetAtTime(vol, ctx.currentTime, 0.45);
-      bgm.filter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.45);
+      bgm.gain.gain.setTargetAtTime(vol, ctx.currentTime, 0.25);
+      bgm.filter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.25);
     } else {
       bgm.el.volume = vol;
+    }
+    if (!silent && bgm.el.paused && bgm.el.src && ctx && ctx.state === 'running') {
+      bgm.el.play().then(() => { bgm.playing = true; }, () => {});
     }
   }
   function startBgm(mode) {
@@ -7195,11 +7198,11 @@ const AU = (function () {
         }
       };
     }
-    if (ctx && nMute && !bgm.wired && location.protocol !== 'file:') {
+    if (ctx && !bgm.wired && location.protocol !== 'file:') {
       try {
         bgm.srcNode = ctx.createMediaElementSource(bgm.el);
-        bgm.filter = flt(null, 'lowpass', mode === 'menu' ? 1100 : 3400, 0.7);
-        bgm.gain = gn(nMute, 0);
+        bgm.filter = flt(null, 'lowpass', mode === 'menu' ? 2800 : 12000, 0.7);
+        bgm.gain = gn(ctx.destination, 0);
         bgm.srcNode.connect(bgm.filter);
         bgm.filter.connect(bgm.gain);
         bgm.wired = true;
@@ -7221,7 +7224,7 @@ const AU = (function () {
     api.musicMuted = !!b;
     try { localStorage.setItem('cinderwatch.musicMuted', api.musicMuted ? '1' : '0'); } catch (e) {}
     if (api.musicMuted && bgm.el) { bgm.el.pause(); bgm.playing = false; }
-    else if (!api.musicMuted && api.ready) startBgm(bgm.mode);
+    else if (!api.musicMuted) { unlock(); startBgm(bgm.mode); }
     applyBgmLevel();
   }
 
@@ -7793,7 +7796,7 @@ const AU = (function () {
       try { ctx = new AC(); build(); ctx.onstatechange = sync; }
       catch (e) { try { if (ctx && ctx.close) ctx.close(); } catch (e2) {} ctx = null; api.ready = false; return false; }
     }
-    if (ctx.state !== 'running' && ctx.resume) { const pr = ctx.resume(); if (pr && pr.then) pr.then(sync, () => {}); }
+    if (ctx.state !== 'running' && ctx.resume) { const pr = ctx.resume(); if (pr && pr.then) pr.then(() => { sync(); applyBgmLevel(); }, () => {}); }
     sync();
     if (!api.musicMuted && !bgm.playing) startBgm(bgm.mode);
     return api.ready;
